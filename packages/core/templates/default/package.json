@@ -20,7 +20,7 @@
     "db:baseline": "drizzle-kit introspect && drizzle-kit migrate"
   },
   "dependencies": {
-    "@hono/node-server": "^1.19.14",
+    "@hono/node-server": "^2.1.6",
     "@hono/zod-validator": "^0.7.6",
     "@sixthsummit/ship-observability-otel": "^1.0.0",
     "drizzle-orm": "^0.45.2",
