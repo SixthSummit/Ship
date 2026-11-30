@@ -16,7 +16,7 @@ const releaseManifest = {
     "@sixthsummit/ship-hono": "0.2.0-alpha.1",
   },
   dependencies: {
-    "@hono/node-server": "^1.19.14",
+    "@hono/node-server": "^2.1.6",
     hono: "^4.13.13",
     zod: "^4.3.6",
   },
