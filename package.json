@@ -78,7 +78,7 @@
     "@sixthsummit/ship-api": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:*",
     "@types/node": "^24.1.0",
-    "@vitest/coverage-v8": "^4.1.8",
+    "@vitest/coverage-v8": "^4.1.12",
     "audit-ci": "^7.0.1",
     "dotenv-cli": "^8.0.0",
     "drizzle-orm": "^0.45.2",
@@ -93,7 +93,7 @@
     "turbo": "^2.11.7",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.0.0",
-    "vitest": "^4.1.8",
+    "vitest": "^4.1.12",
     "wrangler": "4.129.0",
     "ws": "^8.20.0",
     "zod": "^4.6.7"
@@ -122,10 +122,10 @@
     ],
     "overrides": {
       "hono": "4.13.23",
-      "minimatch": "10.2.4",
+      "minimatch@<11": "10.2.4",
       "drizzle-orm": "^0.45.2",
       "unist-util-visit": "^5.0.0",
-      "fast-uri": "^3.1.8",
+      "fast-uri": "^3.1.9",
       "fast-xml-builder": "^1.2.0",
       "@opentelemetry/exporter-prometheus": "^0.300.0",
       "@opentelemetry/sdk-node": "^0.300.0",
@@ -152,7 +152,12 @@
       "miniflare>sharp": "^0.35.5",
       "ip-address": "^10.7.1",
       "body-parser@>=2.0.0 <2.4.0": "2.4.0",
-      "systeminformation": "^5.33.16"
+      "systeminformation": "^5.33.16",
+      "seroval@>=1.5.5 <1.6.11": "^1.6.11",
+      "qs@>=6.7.0 <6.16.1": "^6.16.1",
+      "archiver-utils@5>glob": "^14.0.6",
+      "fast-xml-parser@>=5 <5.12.0": "^5.12.0",
+      "astro@>=7.3.8 <7.4.7": "^7.4.7"
     },
     "patchedDependencies": {
       "http-cache-semantics@4.3.0": "angular/patches/http-cache-semantics@4.3.0.patch"
