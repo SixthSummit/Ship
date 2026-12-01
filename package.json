@@ -157,7 +157,11 @@
       "qs@>=6.7.0 <6.16.1": "^6.16.1",
       "archiver-utils@5>glob": "^14.0.6",
       "fast-xml-parser@>=5 <5.12.0": "^5.12.0",
-      "astro@>=7.3.8 <7.4.7": "^7.4.7"
+      "astro@>=7.3.8 <7.4.7": "^7.4.7",
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0",
+      "engine.io@>=6.6.0 <6.6.12": "~6.6.12",
+      "websocket-driver@<0.8.1": "^0.8.1",
+      "ws@>=8.0.0 <8.23.0": "^8.23.0"
     },
     "patchedDependencies": {
       "http-cache-semantics@4.3.0": "angular/patches/http-cache-semantics@4.3.0.patch"
