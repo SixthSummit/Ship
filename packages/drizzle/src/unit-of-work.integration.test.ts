@@ -332,6 +332,10 @@ describe("Drizzle unit of work integration", () => {
   it("retries a serializable write that PostgreSQL aborts with 40001 and commits it once", async () => {
     const work = unitOfWork();
     const barrier = createBarrier(2);
+    let finishFirstWriter!: () => void;
+    const firstWriterFinished = new Promise<void>((resolve) => {
+      finishFirstWriter = resolve;
+    });
     const handlerRuns: number[] = [];
     const operation = defineOperation({
       id: "counters.append",
@@ -348,11 +352,11 @@ describe("Drizzle unit of work integration", () => {
       dependencies: { tx: transactionToken },
       handler: async ({ input, services }) => {
         handlerRuns.push(input.body.writer);
-        // Classic write skew: read the whole table, then append a value
-        // derived from what was read. Under SERIALIZABLE the second committer
-        // of two concurrent runs is aborted with a serialization failure.
+        // Both writers read the same snapshot before the first writer commits.
+        // The stale writer then conflicts, and its retry sees the committed row.
         const next = (await services.tx.counters.sum()) + 1;
         await barrier.arrive();
+        if (input.body.writer === 2) await firstWriterFinished;
         await services.tx.counters.append(next);
         return { value: next };
       },
@@ -373,12 +377,12 @@ describe("Drizzle unit of work integration", () => {
     );
 
     const results = await Promise.all([
-      operationExecutor.run("counters.append", { body: { writer: 1 } }),
+      operationExecutor.run("counters.append", { body: { writer: 1 } }).finally(finishFirstWriter),
       operationExecutor.run("counters.append", { body: { writer: 2 } }),
     ]);
 
     expect(results.every((result) => result.ok)).toBe(true);
-    expect(results.map((result) => result.attempts).sort()).toEqual([1, 2]);
+    expect(results.map((result) => result.attempts)).toEqual([1, 2]);
     // Three handler runs: both first attempts plus the one retry. Two rows:
     // the retried attempt observed the committed row and appended after it.
     expect(handlerRuns).toHaveLength(3);
