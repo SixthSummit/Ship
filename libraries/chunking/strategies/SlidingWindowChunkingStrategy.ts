@@ -79,6 +79,9 @@ export class SlidingWindowChunkingStrategy implements ChunkingStrategy {
       // Decode to text
       const decoded = this.encoder.decode(chunkTokens);
       let chunkText = typeof decoded === "string" ? decoded : new TextDecoder().decode(decoded);
+      // Tokens of the source stream this chunk covers (fewer than the window
+      // when it is shortened to a boundary below).
+      let consumedTokens = chunkTokens.length;
 
       // If this is not the last chunk, adjust to end at sentence boundary
       if (chunkEndPosition < tokens.length) {
@@ -92,6 +95,7 @@ export class SlidingWindowChunkingStrategy implements ChunkingStrategy {
         if (adjustedChunk) {
           chunkText = adjustedChunk.text;
           chunkTokens = adjustedChunk.tokens as Uint32Array;
+          consumedTokens = adjustedChunk.consumedTokens;
         }
       }
 
@@ -112,7 +116,15 @@ export class SlidingWindowChunkingStrategy implements ChunkingStrategy {
         break; // We've reached the end
       }
 
-      currentPosition += stepSize;
+      // Step back from where this chunk actually ended so the next chunk
+      // shares overlapTokens with it. Stepping a full stepSize from the window
+      // start would skip the text a boundary cut removed. If the chunk is no
+      // longer than the overlap, advance by at most its own length so no text
+      // is skipped and the loop still makes progress.
+      currentPosition +=
+        consumedTokens > overlapTokens
+          ? consumedTokens - overlapTokens
+          : Math.max(1, Math.min(stepSize, consumedTokens));
     }
 
     return chunks;
@@ -126,14 +138,15 @@ export class SlidingWindowChunkingStrategy implements ChunkingStrategy {
    * @param chunkTokens - The current chunk tokens
    * @param fullText - The full document text
    * @param tokenStartPosition - The starting token position
-   * @returns Adjusted chunk or null if no adjustment needed
+   * @returns Adjusted chunk (with the number of window tokens it consumed) or
+   *   null if no adjustment needed
    */
   private adjustToSentenceBoundary(
     chunkText: string,
-    _chunkTokens: Uint32Array,
+    chunkTokens: Uint32Array,
     _fullText: string,
     _tokenStartPosition: number,
-  ): { text: string; tokens: Uint32Array } | null {
+  ): { text: string; tokens: Uint32Array; consumedTokens: number } | null {
     let boundaryPosition: number | null = null;
 
     // Try to find a paragraph boundary first (best practice for semantic coherence)
@@ -145,6 +158,7 @@ export class SlidingWindowChunkingStrategy implements ChunkingStrategy {
         return {
           text: adjustedText,
           tokens: adjustedTokens,
+          consumedTokens: this.countTokensWithin(chunkTokens, boundaryPosition),
         };
       }
     }
@@ -157,11 +171,36 @@ export class SlidingWindowChunkingStrategy implements ChunkingStrategy {
       return {
         text: adjustedText,
         tokens: adjustedTokens,
+        consumedTokens: this.countTokensWithin(chunkTokens, boundaryPosition),
       };
     }
 
     // No suitable boundary found, return original
     return null;
+  }
+
+  /**
+   * Counts the leading window tokens whose decoded text fits within the first
+   * `charLength` characters, i.e. how many tokens a chunk shortened to that
+   * boundary consumed from the source token stream.
+   * @param chunkTokens - The window's tokens
+   * @param charLength - Character length of the shortened chunk (before trimming)
+   * @returns The number of tokens consumed
+   */
+  private countTokensWithin(chunkTokens: Uint32Array, charLength: number): number {
+    let low = 0;
+    let high = chunkTokens.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const decoded = this.encoder.decode(chunkTokens.slice(0, mid));
+      const decodedText = typeof decoded === "string" ? decoded : new TextDecoder().decode(decoded);
+      if (decodedText.length <= charLength) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low;
   }
 
   /**

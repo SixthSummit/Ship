@@ -326,6 +326,25 @@ Fifth paragraph to guarantee multiple chunks. We add even more content here. The
       }
     });
 
+    it("should share text between adjacent chunks after a boundary cut", async () => {
+      // Sentences longer than overlapTokens, so a boundary cut can remove more
+      // than the overlap from a window
+      const text = Array.from(
+        { length: 30 },
+        (_, i) =>
+          `Sentence ${i} walks through point ${i} at length, adding several more clauses and words so that it alone takes up well over twenty tokens of the window.`,
+      ).join(" ");
+
+      const chunks = await strategy.chunk(text);
+
+      expect(chunks.length).toBeGreaterThan(2);
+      for (let i = 0; i < chunks.length - 1; i++) {
+        // The next chunk starts inside the previous one rather than after it
+        const nextStart = chunks[i + 1].content.slice(0, 15);
+        expect(chunks[i].content).toContain(nextStart);
+      }
+    });
+
     it("should throw error if overlapTokens >= maxTokens", () => {
       expect(() => {
         new SlidingWindowChunkingStrategy({
@@ -340,6 +359,89 @@ Fifth paragraph to guarantee multiple chunks. We add even more content here. The
           overlapTokens: 150,
         });
       }).toThrow("overlapTokens must be less than maxTokens");
+    });
+  });
+
+  describe("Coverage after boundary cuts", () => {
+    const sentences = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) => `Sentence number ${i} talks about topic ${i} in some detail here.`,
+      );
+
+    const missingFrom = (chunks: { content: string }[], expected: string[]) => {
+      const contents = chunks.map((chunk) => chunk.content);
+      return expected.filter((sentence) => !contents.some((content) => content.includes(sentence)));
+    };
+
+    it("should not drop text when overlapTokens is 0", async () => {
+      const input = sentences(60);
+      strategy = new SlidingWindowChunkingStrategy({ maxTokens: 100, overlapTokens: 0 });
+
+      const chunks = await strategy.chunk(input.join(" "));
+
+      expect(missingFrom(chunks, input)).toEqual([]);
+    });
+
+    it("should not drop text with the recommended 512/80 configuration", async () => {
+      // Paragraphs of 3-7 sentences of varying length, so chunks are cut at
+      // both paragraph and sentence boundaries.
+      const words =
+        "the service stores each record in a durable log so operators can replay it".split(" ");
+      const input: string[] = [];
+      const paragraphs: string[] = [];
+      for (let p = 0; p < 120; p++) {
+        const paragraph: string[] = [];
+        for (let s = 0; s < 3 + ((p * 3) % 5); s++) {
+          const n = input.length;
+          const length = 8 + ((n * 7) % 18);
+          const body = Array.from({ length }, (_, w) => words[(n + w * 5) % words.length]).join(
+            " ",
+          );
+          const sentence = `Item ${n} says ${body}.`;
+          input.push(sentence);
+          paragraph.push(sentence);
+        }
+        paragraphs.push(paragraph.join(" "));
+      }
+      strategy = new SlidingWindowChunkingStrategy({
+        maxTokens: 512,
+        overlapTokens: 80,
+        preferParagraphBoundaries: true,
+        minChunkRatio: 0.5,
+      });
+
+      const chunks = await strategy.chunk(paragraphs.join("\n\n"));
+
+      expect(chunks.length).toBeGreaterThan(1);
+      expect(missingFrom(chunks, input)).toEqual([]);
+    });
+
+    it("should not drop text when the overlap is larger than a shortened chunk", async () => {
+      const input = sentences(30);
+      strategy = new SlidingWindowChunkingStrategy({ maxTokens: 100, overlapTokens: 90 });
+
+      const chunks = await strategy.chunk(input.join(" "));
+
+      expect(missingFrom(chunks, input)).toEqual([]);
+      // Still advances: bounded by the number of tokens in the input
+      expect(chunks.length).toBeLessThan(input.join(" ").length);
+    });
+
+    it("should advance by maxTokens - overlapTokens when no boundary shortens a chunk", async () => {
+      // No sentence or paragraph boundaries, so every window is kept whole
+      const text = "alpha beta gamma delta ".repeat(200);
+      strategy = new SlidingWindowChunkingStrategy({ maxTokens: 100, overlapTokens: 20 });
+
+      const chunks = await strategy.chunk(text);
+
+      for (const chunk of chunks.slice(0, -1)) {
+        expect(chunk.tokenCount).toBe(100);
+      }
+      for (let i = 1; i < chunks.length; i++) {
+        expect(chunks[i].startIndex).toBeGreaterThan(chunks[i - 1].startIndex);
+        expect(chunks[i].startIndex).toBeLessThan(chunks[i - 1].endIndex);
+      }
     });
   });
 
