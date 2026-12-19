@@ -18,10 +18,12 @@ import { CACHE_INVALIDATION_INTENT_ID, cacheInvalidationOutbox } from "./cache-i
 import {
   type DependencyBindings,
   type DependencyToken,
+  isExtensionDependencyToken,
   isUnitOfWork,
   isUnitOfWorkDependencyToken,
   type UnitOfWork,
 } from "./dependency.js";
+import type { AnyKernelExtension } from "./extension.js";
 import type { IdempotencyStore, StoredIdempotentResult } from "./idempotency.js";
 import { isIdempotencyStore, isStoredIdempotentResult } from "./idempotency.js";
 import type { LockLease, LockProvider } from "./job.js";
@@ -275,7 +277,10 @@ export type OperationExecutionDiagnosticCode =
   | "SHIP_OPERATION_STREAM_SINK_MISSING"
   | "SHIP_OPERATION_STREAM_FRAME_SCHEMA_FAILED"
   | "SHIP_OPERATION_STREAM_FRAME_INVALID"
-  | "SHIP_OPERATION_STREAM_CLOSED";
+  | "SHIP_OPERATION_STREAM_CLOSED"
+  | "SHIP_OPERATION_EXTENSION_BIND_FAILED"
+  | "SHIP_OPERATION_EXTENSION_FAILED"
+  | (string & {});
 
 export class OperationExecutionError extends Error {
   readonly code: OperationExecutionDiagnosticCode;
@@ -308,6 +313,14 @@ export function createExecutor<
   const singletonProviders = new Map<string, Promise<unknown>>();
   const operationVersions = new Map<string, Promise<string>>();
   const localSingleFlight = createSingleFlight();
+  const extensionStores = new Map<string, Map<string, unknown>>();
+  const storeForExtension = (extensionId: string): Map<string, unknown> => {
+    const existing = extensionStores.get(extensionId);
+    if (existing) return existing;
+    const created = new Map<string, unknown>();
+    extensionStores.set(extensionId, created);
+    return created;
+  };
 
   const run = async (
     operationId: string,
@@ -450,23 +463,79 @@ export function createExecutor<
         }
 
         const policy = transactionPolicy(operation);
-        const work = (capabilities: unknown) =>
+        const makeWork = (attemptNumber: number) => (capabilities: unknown) =>
           runWithIdempotency(
             operation,
             idempotency,
             capabilities as object,
             requestId,
             async () => {
-              const result = await invokeOperation(
-                app,
-                operation,
-                parsedInput.value,
-                context,
-                operationProviders,
-                singletonProviders,
-                new Map([[unitOfWorkToken.id, capabilities]]),
-                stream,
-              );
+              const scope =
+                typeof capabilities === "object" && capabilities !== null
+                  ? capabilities
+                  : Object.freeze({});
+              const invoke = (): Promise<OperationSuccessResult> =>
+                invokeOperation(
+                  app,
+                  operation,
+                  parsedInput.value,
+                  context,
+                  operationProviders,
+                  singletonProviders,
+                  new Map([[unitOfWorkToken.id, capabilities]]),
+                  stream,
+                );
+              const wrappedInvoke = appExtensions(app)
+                .filter(
+                  (
+                    extension,
+                  ): extension is AnyKernelExtension & {
+                    readonly wrapTransaction: NonNullable<AnyKernelExtension["wrapTransaction"]>;
+                  } => typeof extension.wrapTransaction === "function",
+                )
+                .reduceRight<() => Promise<OperationSuccessResult>>(
+                  (next, extension) => async () => {
+                    try {
+                      return await extension.wrapTransaction(
+                        {
+                          app,
+                          operation,
+                          input: parsedInput.value,
+                          context,
+                          state: extensionStateFor(app, extension.id) as never,
+                          getExtensionState: (id) => extensionStateFor(app, id),
+                          resolveProvider: (providerId) =>
+                            resolveProvider(
+                              app,
+                              operation,
+                              providerId,
+                              operationProviders,
+                              singletonProviders,
+                            ),
+                          executorStore: storeForExtension(extension.id),
+                          scope,
+                          transactionMode: policy.mode as "read" | "write",
+                          attempt: attemptNumber,
+                        },
+                        next,
+                      );
+                    } catch (error) {
+                      if (
+                        error instanceof OperationExecutionError ||
+                        error instanceof OperationFailure
+                      ) {
+                        throw error;
+                      }
+                      throw new OperationExecutionError(
+                        "SHIP_OPERATION_EXTENSION_FAILED",
+                        `extension ${JSON.stringify(extension.id)} wrapTransaction failed while running operation ${JSON.stringify(operation.id)}`,
+                        { operationId: operation.id, cause: error },
+                      );
+                    }
+                  },
+                  invoke,
+                );
+              const result = await wrappedInvoke();
               // Inside the transaction: the purge intent commits with the
               // change it describes, and a rollback leaves no intent.
               await recordCacheInvalidation(
@@ -484,12 +553,16 @@ export function createExecutor<
         // Only a non-default isolation level reaches the unit of work. The
         // default keeps the two-argument call, so a unit of work written or
         // doubled against that form sees exactly what it did before.
-        const attempt = (): Promise<OperationSuccessResult | OperationFailureResult> =>
-          policy.isolation === "read committed"
+        const attempt = (
+          attemptNumber: number,
+        ): Promise<OperationSuccessResult | OperationFailureResult> => {
+          const work = makeWork(attemptNumber);
+          return policy.isolation === "read committed"
             ? controller.run(policy.mode as "read" | "write", work)
             : controller.run(policy.mode as "read" | "write", work, {
                 isolation: policy.isolation,
               });
+        };
 
         // Each attempt opens a fresh unit of work. The handler, its idempotency
         // claim and its outbox and invalidation intents all live inside that
@@ -497,7 +570,7 @@ export function createExecutor<
         // every effect runs once, after the attempt that commits.
         for (let attempts = 1; ; attempts += 1) {
           try {
-            const result = await attempt();
+            const result = await attempt(attempts);
             if (!policy.retry) return result;
             transactionAttempts = attempts;
             return Object.freeze({ ...result, attempts });
@@ -524,47 +597,108 @@ export function createExecutor<
         }
       };
 
-      const cache = await prepareCache(
-        app,
-        operation,
-        parsedInput.value,
-        context,
-        operationProviders,
-        singletonProviders,
-        operationVersions,
-      );
-      if (!cache) return await runOperation();
+      const coreExecute = async (): Promise<OperationSuccessResult | OperationFailureResult> => {
+        try {
+          const cache = await prepareCache(
+            app,
+            operation,
+            parsedInput.value,
+            context,
+            operationProviders,
+            singletonProviders,
+            operationVersions,
+          );
+          if (!cache) return await runOperation();
 
-      const stored = await cache.backend.get(cache.key);
-      if (isCachedOperationResult(stored)) {
-        return Object.freeze({
-          ok: true as const,
-          status: stored.status,
-          data: stored.data,
-          requestId,
-          ...(stored.headers ? { headers: stored.headers } : {}),
-          cache: "hit" as const,
-        });
-      }
-      const gate = cache.backend.singleFlight
-        ? cache.backend.singleFlight.bind(cache.backend)
-        : localSingleFlight;
-      return await gate(cache.key, async () => {
-        const result = await runOperation();
-        // Only declared successes are stored; a declared failure raises
-        // OperationFailure and never reaches this point.
-        if (!result.ok) return result;
-        await cache.backend.set(
-          cache.key,
-          {
-            status: result.status,
-            data: result.data,
-            ...(result.headers ? { headers: result.headers } : {}),
-          },
-          { ttlMs: cache.ttlMs, ...(cache.tags.length > 0 ? { tags: cache.tags } : {}) },
-        );
-        return Object.freeze({ ...result, cache: "miss" as const });
-      });
+          const stored = await cache.backend.get(cache.key);
+          if (isCachedOperationResult(stored)) {
+            return Object.freeze({
+              ok: true as const,
+              status: stored.status,
+              data: stored.data,
+              requestId,
+              ...(stored.headers ? { headers: stored.headers } : {}),
+              cache: "hit" as const,
+            });
+          }
+          const gate = cache.backend.singleFlight
+            ? cache.backend.singleFlight.bind(cache.backend)
+            : localSingleFlight;
+          return await gate(cache.key, async () => {
+            const result = await runOperation();
+            // Only declared successes are stored; a declared failure raises
+            // OperationFailure and never reaches this point.
+            if (!result.ok) return result;
+            await cache.backend.set(
+              cache.key,
+              {
+                status: result.status,
+                data: result.data,
+                ...(result.headers ? { headers: result.headers } : {}),
+              },
+              { ttlMs: cache.ttlMs, ...(cache.tags.length > 0 ? { tags: cache.tags } : {}) },
+            );
+            return Object.freeze({ ...result, cache: "miss" as const });
+          });
+        } catch (error) {
+          if (error instanceof OperationFailure) {
+            const failure = await handleDeclaredFailure(operation, error, requestId);
+            return transactionAttempts === undefined
+              ? failure
+              : Object.freeze({ ...failure, attempts: transactionAttempts });
+          }
+          throw error;
+        }
+      };
+
+      const executionWrappers = appExtensions(app).filter(
+        (
+          extension,
+        ): extension is AnyKernelExtension & {
+          readonly wrapExecution: NonNullable<AnyKernelExtension["wrapExecution"]>;
+        } => typeof extension.wrapExecution === "function",
+      );
+      if (executionWrappers.length === 0) return await coreExecute();
+
+      const wrappedExecute = executionWrappers.reduceRight<
+        () => Promise<OperationSuccessResult | OperationFailureResult>
+      >(
+        (next, extension) => async () => {
+          try {
+            return await extension.wrapExecution(
+              {
+                app,
+                operation,
+                input: parsedInput.value,
+                context,
+                state: extensionStateFor(app, extension.id) as never,
+                getExtensionState: (id) => extensionStateFor(app, id),
+                resolveProvider: (providerId) =>
+                  resolveProvider(
+                    app,
+                    operation,
+                    providerId,
+                    operationProviders,
+                    singletonProviders,
+                  ),
+                executorStore: storeForExtension(extension.id),
+              },
+              next,
+            );
+          } catch (error) {
+            if (error instanceof OperationExecutionError || error instanceof OperationFailure) {
+              throw error;
+            }
+            throw new OperationExecutionError(
+              "SHIP_OPERATION_EXTENSION_FAILED",
+              `extension ${JSON.stringify(extension.id)} wrapExecution failed while running operation ${JSON.stringify(operation.id)}`,
+              { operationId: operation.id, cause: error },
+            );
+          }
+        },
+        coreExecute,
+      );
+      return await wrappedExecute();
     } catch (error) {
       if (error instanceof OperationExecutionError) throw error;
       if (error instanceof OperationFailure) {
@@ -1166,6 +1300,44 @@ async function resolveBindings(
         operation,
         token,
         scopedCapabilities,
+        operationProviders,
+        singletonProviders,
+      );
+      continue;
+    }
+    if (isExtensionDependencyToken(token)) {
+      const extension = appExtensions(app).find((candidate) => candidate.id === token.extensionId);
+      if (extension?.bindDependency) {
+        const rawScope = scopedCapabilities?.values().next().value;
+        const scope = typeof rawScope === "object" && rawScope !== null ? rawScope : undefined;
+        try {
+          services[name] = await extension.bindDependency({
+            app,
+            operation,
+            name,
+            token,
+            state: extensionStateFor(app, extension.id) as never,
+            getExtensionState: (id) => extensionStateFor(app, id),
+            ...(scope ? { scope } : {}),
+            resolveProvider: (providerId) =>
+              resolveProvider(app, operation, providerId, operationProviders, singletonProviders),
+          });
+        } catch (error) {
+          if (error instanceof OperationExecutionError || error instanceof OperationFailure) {
+            throw error;
+          }
+          throw new OperationExecutionError(
+            "SHIP_OPERATION_EXTENSION_BIND_FAILED",
+            `extension ${JSON.stringify(extension.id)} failed to bind dependency ${JSON.stringify(token.id)} for operation ${JSON.stringify(operation.id)}`,
+            { operationId: operation.id, providerId: token.providerId ?? token.id, cause: error },
+          );
+        }
+        continue;
+      }
+      services[name] = await resolveProvider(
+        app,
+        operation,
+        token.providerId ?? token.id,
         operationProviders,
         singletonProviders,
       );
@@ -1836,6 +2008,21 @@ function transactionRetryDelay(attempt: number, signal: AbortSignal | undefined)
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function appExtensions(
+  app: CompiledApplication<string, readonly AnyModule[]>,
+): readonly AnyKernelExtension[] {
+  return app.extensions ?? [];
+}
+
+function extensionStateFor<TOtherState = unknown>(
+  app: CompiledApplication<string, readonly AnyModule[]>,
+  extensionId: string,
+): TOtherState | undefined {
+  const state = app.extensionState;
+  if (!state || !Object.hasOwn(state, extensionId)) return undefined;
+  return state[extensionId] as TOtherState | undefined;
 }
 
 function throwIfAborted(operationId: string, signal: AbortSignal | undefined): void {

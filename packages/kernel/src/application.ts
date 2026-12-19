@@ -13,8 +13,18 @@ import {
   type DependencyBindings,
   type DependencyToken,
   isEffectDependencyToken,
+  isExtensionDependencyToken,
   isUnitOfWorkDependencyToken,
 } from "./dependency.js";
+import {
+  type AnyKernelExtension,
+  cloneExtensionJsonValue,
+  EXTENSION_DIAGNOSTIC_CODE_PATTERN,
+  type ExtensionCollectContext,
+  type ExtensionDiagnosticInput,
+  type ExtensionJsonValue,
+  isKernelExtension,
+} from "./extension.js";
 import { isIdempotencyStoreDependencyToken } from "./idempotency.js";
 import type { AnyJob, JobDeclaration, JobTrigger, JobWorkerMode } from "./job.js";
 import {
@@ -158,7 +168,14 @@ export type ApplicationDiagnosticCode =
   | "SHIP_OPERATION_ATTACHMENT_UNBOUND"
   | "SHIP_OPERATION_ATTACHMENT_UNDECLARED"
   | "SHIP_MAILER_ID_DUPLICATE"
-  | "SHIP_MAILER_ID_MISMATCH";
+  | "SHIP_MAILER_ID_MISMATCH"
+  | "SHIP_APP_EXTENSION_INVALID"
+  | "SHIP_EXTENSION_ID_DUPLICATE"
+  | "SHIP_EXTENSION_UNREGISTERED"
+  | "SHIP_EXTENSION_DIAGNOSTIC_INVALID"
+  | "SHIP_EXTENSION_HOOK_FAILED"
+  | "SHIP_EXTENSION_GRAPH_INVALID"
+  | (string & {});
 
 export type ApplicationDiagnosticSeverity = "error" | "warning";
 
@@ -198,9 +215,15 @@ export interface ApplicationRuntimeOptions {
   readonly workers?: ApplicationWorkerRuntimeOptions;
 }
 
-export interface ApplicationDefinition<TId extends string, TModules extends readonly AnyModule[]> {
+export interface ApplicationDefinition<
+  TId extends string,
+  TModules extends readonly AnyModule[],
+  TExtensions extends readonly AnyKernelExtension[] = readonly AnyKernelExtension[],
+> {
   readonly id: TId;
   readonly modules: TModules;
+  /** Optional kernel extensions composed explicitly onto this application. */
+  readonly extensions?: TExtensions;
   /** Deployment-shaped runtime declarations read by `startJobRuntime`. */
   readonly runtime?: ApplicationRuntimeOptions;
 }
@@ -223,10 +246,16 @@ export type ApplicationProviderMap<TModules extends readonly AnyModule[]> = Read
   [TProvider in ProviderUnion<TModules> as TProvider["token"]["id"]]: TProvider;
 }>;
 
-export interface CompiledApplication<TId extends string, TModules extends readonly AnyModule[]> {
+export interface CompiledApplication<
+  TId extends string,
+  TModules extends readonly AnyModule[],
+  TExtensions extends readonly AnyKernelExtension[] = readonly AnyKernelExtension[],
+> {
   readonly kind: "ship.application";
   readonly id: TId;
   readonly modules: TModules;
+  readonly extensions: TExtensions;
+  readonly extensionState: Readonly<Record<string, unknown>>;
   readonly moduleById: ApplicationModuleMap<TModules>;
   readonly operationById: ApplicationOperationMap<TModules>;
   readonly providerById: ApplicationProviderMap<TModules>;
@@ -253,6 +282,8 @@ export interface ApplicationGraph {
   readonly mailers: readonly MailerGraphNode[];
   /** Declared rich text fields with their schema version and extension specs; renderers are never projected. */
   readonly richText: readonly RichTextGraphNode[];
+  /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: Readonly<Record<string, ExtensionJsonValue>>;
 }
 
 export interface JobGraphNode {
@@ -347,6 +378,8 @@ export interface ModuleGraphNode {
   readonly attachments: readonly string[];
   readonly mailers: readonly string[];
   readonly richText: readonly string[];
+  /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: Readonly<Record<string, ExtensionJsonValue>>;
 }
 
 export interface OperationGraphNode {
@@ -377,6 +410,8 @@ export interface OperationGraphNode {
   readonly attachments?: readonly string[];
   /** Rich text field ids this operation binds. */
   readonly richText?: readonly string[];
+  /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: Readonly<Record<string, ExtensionJsonValue>>;
 }
 
 export interface EffectGraphNode {
@@ -397,8 +432,11 @@ export interface ProviderGraphNode {
     | "cache"
     | "job"
     | "attachment"
-    | "rich-text";
+    | "rich-text"
+    | "extension";
   readonly delivery?: "immediate";
+  readonly extensionId?: string;
+  readonly extensionRole?: string;
 }
 
 export interface DependencyGraphNode {
@@ -412,10 +450,13 @@ export interface DependencyGraphNode {
     | "cache"
     | "job"
     | "attachment"
-    | "rich-text";
+    | "rich-text"
+    | "extension";
   readonly role?: "writer" | "backend" | "enqueue" | "lock";
   /** For job enqueue bindings: the job that will be enqueued. */
   readonly jobId?: string;
+  readonly extensionId?: string;
+  readonly extensionRole?: string;
 }
 
 export interface SchemaGraphNode {
@@ -463,18 +504,31 @@ export interface StreamResponseGraphNode {
   readonly maxFrames: number;
 }
 
-export function defineApp<const TId extends string, const TModules extends readonly AnyModule[]>(
-  definition: ApplicationDefinition<TId, TModules>,
-): CompiledApplication<TId, TModules> {
+export function defineApp<
+  const TId extends string,
+  const TModules extends readonly AnyModule[],
+  const TExtensions extends readonly AnyKernelExtension[] = readonly [],
+>(
+  definition: ApplicationDefinition<TId, TModules, TExtensions>,
+): CompiledApplication<TId, TModules, TExtensions> {
   return compileApp(definition);
 }
 
-export function compileApp<const TId extends string, const TModules extends readonly AnyModule[]>(
-  definition: ApplicationDefinition<TId, TModules>,
-): CompiledApplication<TId, TModules> {
+export function compileApp<
+  const TId extends string,
+  const TModules extends readonly AnyModule[],
+  const TExtensions extends readonly AnyKernelExtension[] = readonly [],
+>(
+  definition: ApplicationDefinition<TId, TModules, TExtensions>,
+): CompiledApplication<TId, TModules, TExtensions> {
   assertApplicationDefinition(definition);
 
-  const diagnostics = compileDiagnostics(definition.id, definition.modules);
+  const extensions = definition.extensions ?? [];
+  const { diagnostics, extensionState, sortedExtensions } = compileDiagnostics(
+    definition.id,
+    definition.modules,
+    extensions,
+  );
   const errors = diagnostics.filter((item) => item.severity === "error");
   if (errors.length > 0) throw new ApplicationCompilationError(errors);
   const warnings = Object.freeze(
@@ -495,10 +549,18 @@ export function compileApp<const TId extends string, const TModules extends read
     kind: "ship.application" as const,
     id: definition.id,
     modules: Object.freeze([...definition.modules]) as unknown as TModules,
+    extensions: Object.freeze([...extensions]) as unknown as TExtensions,
+    extensionState,
     moduleById: Object.freeze(moduleById) as ApplicationModuleMap<TModules>,
     operationById: Object.freeze(operationById) as ApplicationOperationMap<TModules>,
     providerById: Object.freeze(providerById) as ApplicationProviderMap<TModules>,
-    graph: projectGraph(definition.id, definition.modules, warnings),
+    graph: projectGraph(
+      definition.id,
+      definition.modules,
+      warnings,
+      sortedExtensions,
+      extensionState,
+    ),
     diagnostics: warnings,
     runtime: projectRuntime(definition.runtime),
   });
@@ -554,6 +616,21 @@ function assertApplicationDefinition(
     ]);
   }
 
+  const extensions = Reflect.get(definition, "extensions");
+  if (
+    extensions !== undefined &&
+    (!Array.isArray(extensions) || !extensions.every(isKernelExtension))
+  ) {
+    throw new ApplicationCompilationError([
+      diagnostic(
+        "SHIP_APP_EXTENSION_INVALID",
+        "application extensions must contain only defineExtension() results",
+        "Construct every extension with defineExtension() before registering it on defineApp().",
+        { appId: id, path: "extensions" },
+      ),
+    ]);
+  }
+
   const runtime = Reflect.get(definition, "runtime");
   if (runtime !== undefined) {
     const workers =
@@ -585,13 +662,35 @@ function assertApplicationDefinition(
 function compileDiagnostics(
   appId: string,
   modules: readonly AnyModule[],
-): readonly ApplicationDiagnostic[] {
+  extensions: readonly AnyKernelExtension[] = [],
+): {
+  readonly diagnostics: readonly ApplicationDiagnostic[];
+  readonly extensionState: Readonly<Record<string, unknown>>;
+  readonly sortedExtensions: readonly AnyKernelExtension[];
+} {
   const diagnostics: ApplicationDiagnostic[] = [];
   const sortedModules = [...modules].sort(compareBy((module) => module.id));
   const modulesById = new Map<string, AnyModule>();
   const providerOwners = new Map<string, AnyModule>();
   const operationOwners = new Map<string, AnyModule>();
   const transportOwners = new Map<string, { module: AnyModule; operation: AnyOperation }>();
+  const extensionsById = new Map<string, AnyKernelExtension>();
+
+  for (const extension of extensions) {
+    if (extensionsById.has(extension.id)) {
+      diagnostics.push(
+        diagnostic(
+          "SHIP_EXTENSION_ID_DUPLICATE",
+          `extension id ${JSON.stringify(extension.id)} is registered more than once`,
+          "Register each kernel extension at most once on defineApp().",
+          { appId, path: `extensions.${extension.id}` },
+        ),
+      );
+      continue;
+    }
+    extensionsById.set(extension.id, extension);
+  }
+  const sortedExtensions = [...extensionsById.values()].sort(compareBy((item) => item.id));
 
   for (const module of sortedModules) {
     if (modulesById.has(module.id)) {
@@ -679,6 +778,81 @@ function compileDiagnostics(
   const attachmentOwners = collectAttachmentOwners(appId, sortedModules, diagnostics);
   collectMailerOwners(appId, sortedModules, diagnostics);
   const richTextOwners = collectRichTextOwners(appId, sortedModules, diagnostics);
+
+  for (const module of sortedModules) {
+    checkUnregisteredExtensionReferences(appId, module, extensionsById, diagnostics);
+  }
+
+  const extensionStateMap = new Map<string, unknown>();
+  const makeReport =
+    (extensionId: string, phase: "collect" | "validate") =>
+    (input: ExtensionDiagnosticInput): void => {
+      if (
+        typeof input !== "object" ||
+        input === null ||
+        typeof input.code !== "string" ||
+        !EXTENSION_DIAGNOSTIC_CODE_PATTERN.test(input.code) ||
+        typeof input.message !== "string" ||
+        input.message.length === 0 ||
+        typeof input.hint !== "string" ||
+        input.hint.length === 0 ||
+        (input.severity !== undefined && input.severity !== "error" && input.severity !== "warning")
+      ) {
+        diagnostics.push(
+          diagnostic(
+            "SHIP_EXTENSION_DIAGNOSTIC_INVALID",
+            `extension ${JSON.stringify(extensionId)} emitted an invalid diagnostic during ${phase}`,
+            "Pass { code (UPPER_SNAKE_CASE), message, hint, severity? } to context.report().",
+            { appId, path: `extensions.${extensionId}.${phase}` },
+          ),
+        );
+        return;
+      }
+      diagnostics.push(
+        diagnostic(input.code, input.message, input.hint, {
+          appId,
+          severity: input.severity ?? "error",
+          ...(input.moduleId !== undefined ? { moduleId: input.moduleId } : {}),
+          ...(input.operationId !== undefined ? { operationId: input.operationId } : {}),
+          ...(input.providerId !== undefined ? { providerId: input.providerId } : {}),
+          ...(input.path !== undefined ? { path: input.path } : {}),
+        }),
+      );
+    };
+
+  const baseCollectContext = (
+    extensionId: string,
+    phase: "collect" | "validate",
+  ): ExtensionCollectContext => ({
+    appId,
+    modules: Object.freeze([...sortedModules]),
+    modulesById,
+    providerOwners,
+    operationOwners,
+    report: makeReport(extensionId, phase),
+  });
+
+  for (const extension of sortedExtensions) {
+    if (!extension.collect) {
+      extensionStateMap.set(extension.id, undefined);
+      continue;
+    }
+    try {
+      extensionStateMap.set(
+        extension.id,
+        extension.collect(baseCollectContext(extension.id, "collect")),
+      );
+    } catch (error) {
+      diagnostics.push(
+        diagnostic(
+          "SHIP_EXTENSION_HOOK_FAILED",
+          `extension ${JSON.stringify(extension.id)} collect hook threw: ${error instanceof Error ? error.message : String(error)}`,
+          "Report invalid declarations through context.report() instead of throwing from collect().",
+          { appId, path: `extensions.${extension.id}.collect` },
+        ),
+      );
+    }
+  }
 
   for (const module of sortedModules) {
     for (const importedId of [...module.imports].sort()) {
@@ -940,6 +1114,39 @@ function compileDiagnostics(
   checkJobs(appId, sortedModules, providerOwners, diagnostics);
   checkRealtimePublicationDispatch(appId, sortedModules, diagnostics);
 
+  const getExtensionState = <TOtherState = unknown>(extensionId: string): TOtherState | undefined =>
+    extensionStateMap.get(extensionId) as TOtherState | undefined;
+
+  for (const extension of sortedExtensions) {
+    if (!extension.validate) continue;
+    try {
+      extension.validate({
+        ...baseCollectContext(extension.id, "validate"),
+        state: extensionStateMap.get(extension.id) as never,
+        getExtensionState,
+        checkDependencies: (module, dependencies, subject) =>
+          checkDependencies(
+            appId,
+            module,
+            dependencies,
+            providerOwners,
+            modulesById,
+            diagnostics,
+            subject,
+          ),
+      });
+    } catch (error) {
+      diagnostics.push(
+        diagnostic(
+          "SHIP_EXTENSION_HOOK_FAILED",
+          `extension ${JSON.stringify(extension.id)} validate hook threw: ${error instanceof Error ? error.message : String(error)}`,
+          "Report invalid declarations through context.report() instead of throwing from validate().",
+          { appId, path: `extensions.${extension.id}.validate` },
+        ),
+      );
+    }
+  }
+
   const moduleEdges = new Map(
     [...modulesById].map(([id, module]) => [
       id,
@@ -964,7 +1171,7 @@ function compileDiagnostics(
       providerEdges.set(
         providerId,
         Object.values(provider.dependencies)
-          .map((token) => token.id)
+          .map(resolvedTokenProviderId)
           .filter((dependencyId) => providerOwners.has(dependencyId)),
       );
     }
@@ -1000,7 +1207,87 @@ function compileDiagnostics(
     );
   }
 
-  return Object.freeze(diagnostics.sort(compareDiagnostics));
+  const frozenExtensionState = Object.create(null) as Record<string, unknown>;
+  for (const extension of sortedExtensions) {
+    frozenExtensionState[extension.id] = extensionStateMap.get(extension.id);
+  }
+
+  return {
+    diagnostics: Object.freeze(diagnostics.sort(compareDiagnostics)),
+    extensionState: Object.freeze(frozenExtensionState),
+    sortedExtensions,
+  };
+}
+
+function resolvedTokenProviderId(token: DependencyToken): string {
+  // A per-job enqueuer resolves through the shared job backend provider; an
+  // extension token can redirect checks to its backing provider.
+  if (isJobEnqueueDependencyToken(token)) return JOB_BACKEND_ID;
+  if (isExtensionDependencyToken(token) && token.providerId !== undefined) return token.providerId;
+  return token.id;
+}
+
+function checkUnregisteredExtensionReferences(
+  appId: string,
+  module: AnyModule,
+  extensionsById: ReadonlyMap<string, AnyKernelExtension>,
+  diagnostics: ApplicationDiagnostic[],
+): void {
+  const reportMissing = (
+    extensionId: string,
+    path: string,
+    subject: { readonly operationId?: string; readonly providerId?: string },
+  ): void => {
+    diagnostics.push(
+      diagnostic(
+        "SHIP_EXTENSION_UNREGISTERED",
+        `extension ${JSON.stringify(extensionId)} is referenced by ${subject.operationId ? `operation ${JSON.stringify(subject.operationId)}` : subject.providerId ? `provider ${JSON.stringify(subject.providerId)}` : `module ${JSON.stringify(module.id)}`} but is not registered on application ${JSON.stringify(appId)}`,
+        `Add the extension to defineApp({ extensions: [...] }) or remove the declaration.`,
+        { appId, moduleId: module.id, ...subject, path },
+      ),
+    );
+  };
+
+  for (const extensionId of Object.keys(module.extensions ?? {}).sort()) {
+    if (!extensionsById.has(extensionId))
+      reportMissing(extensionId, `extensions.${extensionId}`, {});
+  }
+  for (const operation of [...module.operations].sort(compareBy((item) => item.id))) {
+    for (const extensionId of Object.keys(operation.extensions ?? {}).sort()) {
+      if (!extensionsById.has(extensionId)) {
+        reportMissing(extensionId, `extensions.${extensionId}`, { operationId: operation.id });
+      }
+    }
+    for (const [name, token] of Object.entries(operation.dependencies).sort(([left], [right]) =>
+      left.localeCompare(right),
+    )) {
+      if (isExtensionDependencyToken(token) && !extensionsById.has(token.extensionId)) {
+        reportMissing(token.extensionId, `dependencies.${name}`, {
+          operationId: operation.id,
+          providerId: token.providerId ?? token.id,
+        });
+      }
+    }
+  }
+  for (const provider of [...module.providers].sort(compareBy((item) => item.token.id))) {
+    if (
+      isExtensionDependencyToken(provider.token) &&
+      !extensionsById.has(provider.token.extensionId)
+    ) {
+      reportMissing(provider.token.extensionId, "providers.token", {
+        providerId: provider.token.providerId ?? provider.token.id,
+      });
+    }
+    for (const [name, token] of Object.entries(provider.dependencies).sort(([left], [right]) =>
+      left.localeCompare(right),
+    )) {
+      if (isExtensionDependencyToken(token) && !extensionsById.has(token.extensionId)) {
+        reportMissing(token.extensionId, `providers.dependencies.${name}`, {
+          providerId: provider.token.id,
+        });
+      }
+    }
+  }
 }
 
 function checkDependencies(
@@ -1034,8 +1321,7 @@ function checkDependencies(
         ),
       );
     }
-    // A per-job enqueuer resolves through the shared job backend provider.
-    const providerId = isJobEnqueueDependencyToken(token) ? JOB_BACKEND_ID : token.id;
+    const providerId = resolvedTokenProviderId(token);
     const providerOwner = providerOwners.get(providerId);
     const context = {
       appId,
@@ -1851,12 +2137,69 @@ function projectGraph(
   appId: string,
   modules: readonly AnyModule[],
   diagnostics: readonly ApplicationDiagnostic[] = [],
+  sortedExtensions: readonly AnyKernelExtension[] = [],
+  extensionState: Readonly<Record<string, unknown>> = {},
 ): ApplicationGraph {
+  const sortedModules = [...modules].sort(compareBy((item) => item.id));
+  const modulesById = new Map<string, AnyModule>();
+  const operationById = new Map<string, AnyOperation>();
+  const providerById = new Map<string, AnyProvider>();
+  for (const module of sortedModules) {
+    modulesById.set(module.id, module);
+    for (const operation of module.operations) operationById.set(operation.id, operation);
+    for (const provider of module.providers) providerById.set(provider.token.id, provider);
+  }
+
+  const appExtensions: Record<string, ExtensionJsonValue> = {};
+  const moduleExtensionsById = new Map<string, Record<string, ExtensionJsonValue>>();
+  const operationExtensionsById = new Map<string, Record<string, ExtensionJsonValue>>();
+  const getExtensionState = <TOtherState = unknown>(extensionId: string): TOtherState | undefined =>
+    (Object.hasOwn(extensionState, extensionId) ? extensionState[extensionId] : undefined) as
+      | TOtherState
+      | undefined;
+
+  for (const extension of sortedExtensions) {
+    if (!extension.projectGraph) continue;
+    let projection: unknown;
+    try {
+      projection = extension.projectGraph({
+        appId,
+        modules: Object.freeze([...sortedModules]),
+        modulesById,
+        operationById,
+        providerById,
+        state: getExtensionState(extension.id) as never,
+        getExtensionState,
+      });
+    } catch (error) {
+      throw new ApplicationCompilationError([
+        diagnostic(
+          "SHIP_EXTENSION_HOOK_FAILED",
+          `extension ${JSON.stringify(extension.id)} projectGraph hook threw: ${error instanceof Error ? error.message : String(error)}`,
+          "Return a JSON-safe { app?, modules?, operations? } projection or undefined.",
+          { appId, path: `extensions.${extension.id}.projectGraph` },
+        ),
+      ]);
+    }
+    if (projection === undefined) continue;
+    applyExtensionGraphProjection(
+      appId,
+      extension.id,
+      projection,
+      modulesById,
+      operationById,
+      appExtensions,
+      moduleExtensionsById,
+      operationExtensionsById,
+    );
+  }
+
   const moduleNodes: ModuleGraphNode[] = [];
   const operationNodes: OperationGraphNode[] = [];
   const providerNodes: ProviderGraphNode[] = [];
 
-  for (const module of [...modules].sort(compareBy((item) => item.id))) {
+  for (const module of sortedModules) {
+    const moduleExtensions = moduleExtensionsById.get(module.id);
     moduleNodes.push(
       Object.freeze({
         id: module.id,
@@ -1868,11 +2211,14 @@ function projectGraph(
         attachments: Object.freeze(module.attachments.map((item) => item.id).sort()),
         mailers: Object.freeze((module.mailers ?? []).map((item) => item.id).sort()),
         richText: Object.freeze((module.richText ?? []).map((item) => item.id).sort()),
+        ...(moduleExtensions ? { extensions: Object.freeze(moduleExtensions) } : {}),
       }),
     );
 
     for (const operation of module.operations) {
-      operationNodes.push(projectOperation(module.id, operation));
+      operationNodes.push(
+        projectOperation(module.id, operation, operationExtensionsById.get(operation.id)),
+      );
     }
     for (const provider of module.providers) {
       providerNodes.push(projectProvider(module.id, provider));
@@ -1895,7 +2241,100 @@ function projectGraph(
     attachments: projectAttachments(modules),
     mailers: projectMailers(modules),
     richText: projectRichText(modules),
+    ...(Object.keys(appExtensions).length > 0 ? { extensions: Object.freeze(appExtensions) } : {}),
   });
+}
+
+const EXTENSION_GRAPH_PROJECTION_KEYS = new Set(["app", "modules", "operations"]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function applyExtensionGraphProjection(
+  appId: string,
+  extensionId: string,
+  projection: unknown,
+  modulesById: ReadonlyMap<string, AnyModule>,
+  operationById: ReadonlyMap<string, AnyOperation>,
+  appExtensions: Record<string, ExtensionJsonValue>,
+  moduleExtensionsById: Map<string, Record<string, ExtensionJsonValue>>,
+  operationExtensionsById: Map<string, Record<string, ExtensionJsonValue>>,
+): void {
+  const invalid = (
+    message: string,
+    path = `extensions.${extensionId}.projectGraph`,
+  ): ApplicationCompilationError =>
+    new ApplicationCompilationError([
+      diagnostic(
+        "SHIP_EXTENSION_GRAPH_INVALID",
+        `extension ${JSON.stringify(extensionId)} returned an invalid graph projection: ${message}`,
+        "Return a plain object containing only JSON-safe app, modules, and operations entries for declared ids.",
+        { appId, path },
+      ),
+    ]);
+  if (
+    !isPlainRecord(projection) ||
+    !Object.keys(projection).every((key) => EXTENSION_GRAPH_PROJECTION_KEYS.has(key))
+  ) {
+    throw invalid("projection must be a plain object with only app, modules, or operations keys");
+  }
+  const safeClone = (value: unknown, path: string): ExtensionJsonValue => {
+    try {
+      return cloneExtensionJsonValue(value);
+    } catch (error) {
+      throw invalid(error instanceof Error ? error.message : String(error), path);
+    }
+  };
+  if (Object.hasOwn(projection, "app") && projection.app !== undefined) {
+    appExtensions[extensionId] = safeClone(projection.app, `extensions.${extensionId}.app`);
+  }
+  if (Object.hasOwn(projection, "modules") && projection.modules !== undefined) {
+    if (!isPlainRecord(projection.modules)) {
+      throw invalid(
+        "modules must be a plain object keyed by module id",
+        `extensions.${extensionId}.modules`,
+      );
+    }
+    for (const [moduleId, value] of Object.entries(projection.modules).sort(([left], [right]) =>
+      left.localeCompare(right),
+    )) {
+      if (!modulesById.has(moduleId)) {
+        throw invalid(
+          `unknown module id ${JSON.stringify(moduleId)}`,
+          `extensions.${extensionId}.modules.${moduleId}`,
+        );
+      }
+      if (value === undefined) continue;
+      const bucket = moduleExtensionsById.get(moduleId) ?? {};
+      bucket[extensionId] = safeClone(value, `extensions.${extensionId}.modules.${moduleId}`);
+      moduleExtensionsById.set(moduleId, bucket);
+    }
+  }
+  if (Object.hasOwn(projection, "operations") && projection.operations !== undefined) {
+    if (!isPlainRecord(projection.operations)) {
+      throw invalid(
+        "operations must be a plain object keyed by operation id",
+        `extensions.${extensionId}.operations`,
+      );
+    }
+    for (const [operationId, value] of Object.entries(projection.operations).sort(
+      ([left], [right]) => left.localeCompare(right),
+    )) {
+      if (!operationById.has(operationId)) {
+        throw invalid(
+          `unknown operation id ${JSON.stringify(operationId)}`,
+          `extensions.${extensionId}.operations.${operationId}`,
+        );
+      }
+      if (value === undefined) continue;
+      const bucket = operationExtensionsById.get(operationId) ?? {};
+      bucket[extensionId] = safeClone(value, `extensions.${extensionId}.operations.${operationId}`);
+      operationExtensionsById.set(operationId, bucket);
+    }
+  }
 }
 
 function projectJobs(modules: readonly AnyModule[]): readonly JobGraphNode[] {
@@ -2083,7 +2522,11 @@ function projectOperationOutbox(operation: AnyOperation): readonly OperationOutb
   );
 }
 
-function projectOperation(moduleId: string, operation: AnyOperation): OperationGraphNode {
+function projectOperation(
+  moduleId: string,
+  operation: AnyOperation,
+  extensionProjections?: Readonly<Record<string, ExtensionJsonValue>>,
+): OperationGraphNode {
   const outbox = projectOperationOutbox(operation);
   const job = projectOperationJob(operation);
   const transport = operation.transport
@@ -2180,6 +2623,7 @@ function projectOperation(moduleId: string, operation: AnyOperation): OperationG
             : {}),
         }
       : {}),
+    ...(extensionProjections ? { extensions: Object.freeze(extensionProjections) } : {}),
   });
 }
 
@@ -2206,14 +2650,22 @@ function projectProvider(moduleId: string, provider: AnyProvider): ProviderGraph
       ? { scope: "unit-of-work" as const }
       : isEffectDependencyToken(provider.token)
         ? { scope: "effect" as const, delivery: provider.token.delivery }
-        : provider.token.scope === "outbox" ||
-            provider.token.scope === "idempotency" ||
-            provider.token.scope === "cache" ||
-            provider.token.scope === "job" ||
-            provider.token.scope === "attachment" ||
-            provider.token.scope === "rich-text"
-          ? { scope: provider.token.scope }
-          : {}),
+        : isExtensionDependencyToken(provider.token)
+          ? {
+              scope: "extension" as const,
+              extensionId: provider.token.extensionId,
+              ...(provider.token.extensionRole !== undefined
+                ? { extensionRole: provider.token.extensionRole }
+                : {}),
+            }
+          : provider.token.scope === "outbox" ||
+              provider.token.scope === "idempotency" ||
+              provider.token.scope === "cache" ||
+              provider.token.scope === "job" ||
+              provider.token.scope === "attachment" ||
+              provider.token.scope === "rich-text"
+            ? { scope: provider.token.scope }
+            : {}),
   });
 }
 
@@ -2223,26 +2675,34 @@ function projectDependencies(dependencies: DependencyBindings): readonly Depende
       .map(([name, token]) =>
         Object.freeze({
           name,
-          providerId: token.id,
+          providerId: isExtensionDependencyToken(token) ? (token.providerId ?? token.id) : token.id,
           ...(isUnitOfWorkDependencyToken(token)
             ? { scope: "unit-of-work" as const }
             : isEffectDependencyToken(token)
               ? { scope: "effect" as const }
-              : token.scope === "outbox"
-                ? { scope: "outbox" as const, role: token.role }
-                : token.scope === "idempotency"
-                  ? { scope: "idempotency" as const }
-                  : token.scope === "cache"
-                    ? { scope: "cache" as const }
-                    : token.scope === "job"
-                      ? {
-                          scope: "job" as const,
-                          role: token.role,
-                          ...(isJobEnqueueDependencyToken(token) ? { jobId: token.job.id } : {}),
-                        }
-                      : token.scope === "attachment" || token.scope === "rich-text"
-                        ? { scope: token.scope }
-                        : {}),
+              : isExtensionDependencyToken(token)
+                ? {
+                    scope: "extension" as const,
+                    extensionId: token.extensionId,
+                    ...(token.extensionRole !== undefined
+                      ? { extensionRole: token.extensionRole }
+                      : {}),
+                  }
+                : token.scope === "outbox"
+                  ? { scope: "outbox" as const, role: token.role }
+                  : token.scope === "idempotency"
+                    ? { scope: "idempotency" as const }
+                    : token.scope === "cache"
+                      ? { scope: "cache" as const }
+                      : token.scope === "job"
+                        ? {
+                            scope: "job" as const,
+                            role: token.role,
+                            ...(isJobEnqueueDependencyToken(token) ? { jobId: token.job.id } : {}),
+                          }
+                        : token.scope === "attachment" || token.scope === "rich-text"
+                          ? { scope: token.scope }
+                          : {}),
         }),
       )
       .sort(compareBy((item) => item.name)),

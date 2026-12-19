@@ -22,12 +22,15 @@ export type ContractProjectionDiagnosticCode =
   | "SHIP_CONTRACT_INPUT_LOCATION_UNSUPPORTED"
   | "SHIP_CONTRACT_GET_BODY_UNSUPPORTED"
   | "SHIP_CONTRACT_PATH_PARAMETER_MISMATCH"
-  | "SHIP_CONTRACT_PARAMETER_SCHEMA_INVALID";
+  | "SHIP_CONTRACT_PARAMETER_SCHEMA_INVALID"
+  | "SHIP_CONTRACT_EXTENSION_INVALID"
+  | "SHIP_CONTRACT_EXTENSION_FAILED";
 
 export class ContractProjectionError extends Error {
   readonly code: ContractProjectionDiagnosticCode;
   readonly operationId?: string;
   readonly channelId?: string;
+  readonly extensionId?: string;
   readonly path?: string;
 
   constructor(
@@ -36,6 +39,7 @@ export class ContractProjectionError extends Error {
     options: {
       readonly operationId?: string;
       readonly channelId?: string;
+      readonly extensionId?: string;
       readonly path?: string;
       readonly cause?: unknown;
     } = {},
@@ -45,14 +49,28 @@ export class ContractProjectionError extends Error {
     this.code = code;
     this.operationId = options.operationId;
     this.channelId = options.channelId;
+    this.extensionId = options.extensionId;
     this.path = options.path;
   }
 }
 
 /** Identifies the declaration a schema projection belongs to. */
 export type ContractSchemaContext = (
-  | { readonly operationId: string; readonly channelId?: undefined }
-  | { readonly channelId: string; readonly operationId?: undefined }
+  | {
+      readonly operationId: string;
+      readonly channelId?: undefined;
+      readonly extensionId?: undefined;
+    }
+  | {
+      readonly channelId: string;
+      readonly operationId?: undefined;
+      readonly extensionId?: undefined;
+    }
+  | {
+      readonly extensionId: string;
+      readonly operationId?: string;
+      readonly channelId?: string;
+    }
 ) & {
   readonly path: string;
   /** Selects the wire-facing side of schemas that normalize input values. */
@@ -197,6 +215,10 @@ export function stableJson<TValue>(value: TValue): TValue {
   return value;
 }
 
+export function cloneJsonValue(value: unknown): JsonValue {
+  return cloneJson(value, new WeakSet());
+}
+
 function cloneJsonSchema(value: unknown): JsonSchema {
   const cloned = cloneJson(value, new WeakSet());
   if (!isJsonObject(cloned)) throw new TypeError("JSON Schema root must be an object");
@@ -243,6 +265,7 @@ function projectionError(
   return new ContractProjectionError(code, message, {
     ...(context.operationId ? { operationId: context.operationId } : {}),
     ...(context.channelId ? { channelId: context.channelId } : {}),
+    ...(context.extensionId ? { extensionId: context.extensionId } : {}),
     path: context.path,
     cause,
   });

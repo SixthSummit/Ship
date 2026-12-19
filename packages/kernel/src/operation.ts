@@ -16,6 +16,8 @@ import type {
   ResolveDependencyBindings,
 } from "./dependency.js";
 import { isDependencyToken, isEffectDependencyToken } from "./dependency.js";
+import type { ExtensionDeclarations } from "./extension.js";
+import { freezeExtensionDeclarations, isExtensionDeclarations } from "./extension.js";
 import type { OperationIdempotency } from "./idempotency.js";
 import { isOperationIdempotency } from "./idempotency.js";
 import type { OperationErrorDefinition } from "./operation-error.js";
@@ -365,6 +367,7 @@ export interface OperationDefinition<
   TSuccessStatus extends OperationOutputStatus<TOutput>,
   TEffects extends readonly EffectDependencyToken[],
   TTransport extends OperationTransport | undefined = undefined,
+  TExtensions extends ExtensionDeclarations = ExtensionDeclarations,
 > {
   readonly id: TId;
   readonly input: TInput;
@@ -406,6 +409,8 @@ export interface OperationDefinition<
    * require `transaction: "write"` so the purge intent commits with the record.
    */
   readonly attachments?: readonly AnyAttachment[];
+  /** Declarations owned by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: TExtensions;
   readonly handler: OperationHandler<
     TInput,
     TOutput,
@@ -427,6 +432,7 @@ export interface Operation<
   TSuccessStatus extends OperationOutputStatus<TOutput>,
   TEffects extends readonly EffectDependencyToken[],
   TTransport extends OperationTransport | undefined = undefined,
+  TExtensions extends ExtensionDeclarations = ExtensionDeclarations,
 > extends Omit<
     OperationDefinition<
       TId,
@@ -438,7 +444,8 @@ export interface Operation<
       TTransaction,
       TSuccessStatus,
       TEffects,
-      TTransport
+      TTransport,
+      TExtensions
     >,
     "invalidates"
   > {
@@ -468,6 +475,7 @@ export interface AnyOperation {
   readonly invalidates?: readonly CacheInvalidation<never>[];
   readonly publishes: readonly AnyChannel[];
   readonly attachments: readonly AnyAttachment[];
+  readonly extensions?: ExtensionDeclarations;
   readonly handler: (...arguments_: never[]) => unknown;
 }
 
@@ -493,6 +501,7 @@ export type OperationDefinitionDiagnosticCode =
   | "SHIP_OPERATION_PUBLISH_DUPLICATE"
   | "SHIP_OPERATION_ATTACHMENT_INVALID"
   | "SHIP_OPERATION_ATTACHMENT_DUPLICATE"
+  | "SHIP_OPERATION_EXTENSION_INVALID"
   | "SHIP_OPERATION_HANDLER_INVALID";
 
 export class InvalidOperationDefinitionError extends Error {
@@ -524,6 +533,7 @@ export function defineOperation<
   const TSuccessStatus extends OperationOutputStatus<TOutput>,
   const TEffects extends readonly EffectDependencyToken[] = readonly [],
   const TTransport extends OperationTransport | undefined = undefined,
+  const TExtensions extends ExtensionDeclarations = Readonly<Record<never, never>>,
 >(
   definition: OperationDefinition<
     TId,
@@ -535,7 +545,8 @@ export function defineOperation<
     TTransaction,
     TSuccessStatus,
     TEffects,
-    TTransport
+    TTransport,
+    TExtensions
   >,
 ): Operation<
   TId,
@@ -547,7 +558,8 @@ export function defineOperation<
   TTransaction,
   TSuccessStatus,
   TEffects,
-  TTransport
+  TTransport,
+  TExtensions
 > {
   assertOperationDefinition(definition);
 
@@ -586,6 +598,9 @@ export function defineOperation<
       : {}),
     publishes: Object.freeze([...(definition.publishes ?? [])]),
     attachments: Object.freeze([...(definition.attachments ?? [])]),
+    ...(definition.extensions
+      ? { extensions: freezeExtensionDeclarations(definition.extensions) as unknown as TExtensions }
+      : {}),
     ...(definition.transport
       ? {
           transport: Object.freeze({
@@ -755,6 +770,16 @@ function assertOperationDefinition(
       'invalidates must be a non-empty array of unique lowercase cache tags, each a string or { tag, scope: "tenant", tenant(arguments) }',
       operationId,
       "invalidates",
+    );
+  }
+
+  const extensions = Reflect.get(definition, "extensions");
+  if (extensions !== undefined && !isExtensionDeclarations(extensions)) {
+    fail(
+      "SHIP_OPERATION_EXTENSION_INVALID",
+      "extensions must be a plain object keyed by lowercase dot-separated extension ids",
+      operationId,
+      "extensions",
     );
   }
 

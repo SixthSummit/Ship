@@ -194,6 +194,8 @@ export type {
   DependencyScope,
   DependencyToken,
   EffectDependencyToken,
+  ExtensionDependencyOptions,
+  ExtensionDependencyToken,
   JobDependencyRole,
   OutboxDependencyRole,
   ResolveDependencyBindings,
@@ -204,7 +206,9 @@ export type {
 export {
   dependency,
   effectDependency,
+  extensionDependency,
   isEffectDependencyToken,
+  isExtensionDependencyToken,
   isUnitOfWork,
   isUnitOfWorkDependencyToken,
   unitOfWorkDependency,
@@ -231,6 +235,35 @@ export {
   OperationExecutionError,
   operationExecutionFailure,
 } from "./executor.js";
+export type {
+  AnyKernelExtension,
+  ExtensionBindDependencyContext,
+  ExtensionCollectContext,
+  ExtensionContractProjection,
+  ExtensionDeclarations,
+  ExtensionDefinitionDiagnosticCode,
+  ExtensionDiagnosticInput,
+  ExtensionExecutionContext,
+  ExtensionGraphProjection,
+  ExtensionJsonObject,
+  ExtensionJsonPrimitive,
+  ExtensionJsonValue,
+  ExtensionProjectContractContext,
+  ExtensionProjectedSchema,
+  ExtensionProjectGraphContext,
+  ExtensionProjectSchemaContext,
+  ExtensionTransactionContext,
+  ExtensionValidateContext,
+  KernelExtension,
+  KernelExtensionDefinition,
+} from "./extension.js";
+export {
+  defineExtension,
+  EXTENSION_DIAGNOSTIC_CODE_PATTERN,
+  EXTENSION_ID_PATTERN,
+  InvalidExtensionDefinitionError,
+  isKernelExtension,
+} from "./extension.js";
 export type { FrameworkFieldSchema, FrameworkSchema } from "./framework-schema.js";
 export {
   arraySchema,
