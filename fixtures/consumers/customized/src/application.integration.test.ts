@@ -9,10 +9,9 @@ import { projectClientContract } from "@sixthsummit/ship-contract/project";
 import {
   createExecutor,
   createExecutor as createRuntimeExecutor,
-  startJobRuntime,
   systemActor,
-  webhookSecret,
 } from "@sixthsummit/ship-core";
+import { startJobRuntime } from "@sixthsummit/ship-jobs";
 import { logMailProvider } from "@sixthsummit/ship-mail";
 import { createInMemoryRealtimeBackend } from "@sixthsummit/ship-testing";
 import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
@@ -23,6 +22,7 @@ import {
 } from "@sixthsummit/ship-testing/jobs";
 import { type PostgresTestDb, setupPostgresTestDb } from "@sixthsummit/ship-testing/postgres";
 import { createInMemoryStorageAdapter } from "@sixthsummit/ship-testing/storage";
+import { webhookSecret } from "@sixthsummit/ship-webhooks";
 import { stripeSignatureHeader } from "@sixthsummit/ship-webhooks/stripe";
 import { twilioSignatureHeader } from "@sixthsummit/ship-webhooks/twilio";
 import { sql } from "drizzle-orm";

@@ -4,10 +4,11 @@ import {
   defineActorResolver,
   defineApp,
   defineModule,
-  JOBS_MANAGE_PERMISSION,
   operationActor,
 } from "@sixthsummit/ship-core";
 import { createHonoAdapter, defineHonoCredentialAdapter } from "@sixthsummit/ship-hono";
+import { JOBS_MANAGE_PERMISSION, jobsExtension } from "@sixthsummit/ship-jobs";
+import { mailExtension } from "@sixthsummit/ship-mail";
 import { describe, expect, it } from "vitest";
 import { createFixture, EMAIL, PASSWORD, registerAndSignIn } from "./__fixtures__/app.js";
 import { credentialAuthConsoleExtension } from "./console.js";
@@ -35,7 +36,7 @@ function consoleFixture() {
   const app = defineApp({
     id: "auth-console-fixture",
     modules: [...fixture.app.modules.map((module) => module), consoleModule, dummy],
-    runtime: { workers: { mode: "api" } },
+    extensions: [jobsExtension({ workers: { mode: "api" } }), mailExtension()],
   });
   return { ...fixture, consoleModule, consoleApp: app, consoleExecutor: createExecutor(app) };
 }

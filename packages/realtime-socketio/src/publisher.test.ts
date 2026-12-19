@@ -1,4 +1,4 @@
-import { defineChannel } from "@sixthsummit/ship-core";
+import { defineChannel } from "@sixthsummit/ship-realtime";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { decodeEnvelope } from "./envelope.js";

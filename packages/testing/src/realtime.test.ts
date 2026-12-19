@@ -1,21 +1,26 @@
 import {
-  channelPublisherProvider,
   createExecutor,
   defineApp,
-  defineChannel,
   defineModule,
   defineOperation,
-  defineRealtimePublicationModule,
-  defineRealtimePublicationOutbox,
   dependency,
   operationActor,
   publicAccess,
-  REALTIME_PUBLICATION_MODULE_ID,
-  type RealtimePublishBackend,
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
 } from "@sixthsummit/ship-core";
+import {
+  channelPublisherProvider,
+  defineChannel,
+  defineRealtimePublicationModule,
+  defineRealtimePublicationOutbox,
+  moduleChannels,
+  operationPublishes,
+  REALTIME_PUBLICATION_MODULE_ID,
+  type RealtimePublishBackend,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createInMemoryOutbox } from "./outbox.js";
@@ -155,7 +160,7 @@ describe("collectPublishes", () => {
     access: publicAccess(),
     transaction: "none",
     dependencies: { feed: activity.publication, clock: clockToken },
-    publishes: [activity],
+    extensions: operationPublishes([activity]),
     handler: async ({ input, services, context }) => {
       await services.feed.publish(context.actor?.id ?? "anonymous", { status: input.body.status });
       return { accepted: true as const, at: services.clock.now() };
@@ -170,9 +175,10 @@ describe("collectPublishes", () => {
         providers: [channelPublisherProvider(activity, original), valueProvider(clockToken, clock)],
         imports: [],
         exports: [],
-        channels: [activity],
+        extensions: moduleChannels([activity]),
       }),
     ],
+    extensions: [realtimeExtension()],
   });
 
   it("recompiles the app onto a recording backend and preserves other providers", async () => {
@@ -229,7 +235,7 @@ describe("drainRealtimePublications", () => {
     access: publicAccess(),
     transaction: "write",
     dependencies: { tx: transactionToken, feed: activity.publication },
-    publishes: [activity],
+    extensions: operationPublishes([activity]),
     handler: async ({ input, services, context }) => {
       await services.feed.publish(context.actor?.id ?? "anonymous", { status: input.body.status });
       return { saved: true as const };
@@ -245,7 +251,7 @@ describe("drainRealtimePublications", () => {
         providers: [valueProvider(transactionToken, unitOfWork)],
         imports: [REALTIME_PUBLICATION_MODULE_ID],
         exports: [],
-        channels: [activity],
+        extensions: moduleChannels([activity]),
       }),
       defineRealtimePublicationModule({
         channels: [activity],
@@ -253,6 +259,7 @@ describe("drainRealtimePublications", () => {
         outbox,
       }),
     ],
+    extensions: [realtimeExtension()],
   });
 
   it("dispatches recorded publication intents onto the recording backend", async () => {

@@ -1,11 +1,8 @@
-import type {
-  JobRun,
-  JobRuntimeDeclaration,
-  JobTrigger,
-  OutboxRecord,
-  StoredWebhookEvent,
-} from "@sixthsummit/ship-core";
-import { jobRunView, outboxRecordView } from "@sixthsummit/ship-core";
+import type { OutboxRecord } from "@sixthsummit/ship-core";
+import { outboxRecordView } from "@sixthsummit/ship-core";
+import type { JobRun, JobRuntimeDeclaration, JobTrigger } from "@sixthsummit/ship-jobs";
+import { jobRunView } from "@sixthsummit/ship-jobs";
+import type { StoredWebhookEvent } from "@sixthsummit/ship-webhooks";
 import { z } from "zod";
 
 export const DEFAULT_LIST_LIMIT = 50;

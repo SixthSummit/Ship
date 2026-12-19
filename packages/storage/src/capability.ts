@@ -1,18 +1,17 @@
-import {
-  type AnyAttachment,
-  type AttachmentCapability,
-  type AttachmentLedger,
-  type AttachmentObject,
-  type AttachmentUrl,
-  type AttachmentVariantObject,
-  type AttachmentVariantResolution,
-  type CacheBackend,
-  createOutboxWriter,
-  type JobEnqueueResult,
-  type OutboxBackend,
-  type ScopedAttachmentCapability,
-  type StorageAdapter,
-} from "@sixthsummit/ship-core";
+import type { CacheBackend } from "@sixthsummit/ship-cache";
+import { createOutboxWriter, type OutboxBackend } from "@sixthsummit/ship-core";
+import type { JobEnqueueResult } from "@sixthsummit/ship-jobs";
+import type {
+  AnyAttachment,
+  AttachmentCapability,
+  AttachmentLedger,
+  AttachmentObject,
+  AttachmentUrl,
+  AttachmentVariantObject,
+  AttachmentVariantResolution,
+  ScopedAttachmentCapability,
+  StorageAdapter,
+} from "./attachment.js";
 import { STORAGE_PURGE_INTENT_ID, type StoragePurgeOutbox } from "./tokens.js";
 
 export type AttachmentCapabilityErrorCode =

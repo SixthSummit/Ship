@@ -1,16 +1,14 @@
+import { defineApp, defineModule, permission, valueProvider } from "@sixthsummit/ship-core";
 import {
-  defineApp,
   defineJob,
   defineJobManagement,
-  defineModule,
   type JobBackend,
   jobBackendDependency,
   jobDependency,
+  jobsExtension,
   type LockProvider,
   lockProviderDependency,
-  permission,
-  valueProvider,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import { z } from "zod";
 
 const lock: LockProvider = {
@@ -98,7 +96,7 @@ export const app = defineApp({
       exports: [],
     }),
   ],
-  runtime: { workers: { mode: "worker", budget: 4 } },
+  extensions: [jobsExtension({ workers: { mode: "worker", budget: 4 } })],
 });
 
 void permission;

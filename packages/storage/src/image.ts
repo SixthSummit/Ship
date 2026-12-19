@@ -1,4 +1,4 @@
-import type { AttachmentVariant } from "@sixthsummit/ship-core";
+import type { AttachmentVariant } from "./attachment.js";
 
 export interface ImageTransformSource {
   readonly contentType: string;

@@ -1,12 +1,14 @@
 import {
-  type AnyRichText,
   CONTRACT_SCHEMA_METADATA_KEY,
   type FrameworkFieldSchema,
+  type SchemaResult,
+} from "@sixthsummit/ship-core";
+import {
+  type AnyRichText,
   RICH_TEXT_SCHEMA_VERSION,
   type RichTextDocument,
   type RichTextIssue,
-  type SchemaResult,
-} from "@sixthsummit/ship-core";
+} from "./rich-text.js";
 import { compileRichTextSchema } from "./schema.js";
 import { validateRichTextDocument } from "./validate.js";
 

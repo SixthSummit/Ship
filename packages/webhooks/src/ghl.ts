@@ -1,5 +1,6 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
-import { base64ToBytes, bytesToBase64, defineWebhookVerifier } from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
+import { base64ToBytes, bytesToBase64 } from "./webhook-crypto.js";
 
 /**
  * HighLevel (GoHighLevel) signs marketplace webhooks with a public-key

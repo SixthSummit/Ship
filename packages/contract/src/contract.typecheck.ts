@@ -2,18 +2,20 @@
 
 import {
   defineApp,
-  defineChannel,
   defineModule,
   defineOperation,
-  defineWebhook,
-  defineWebhookVerifier,
   idempotencyStoreDependency,
   operationError,
   publicAccess,
-  webhookSecret,
-  webhookVerifierToken,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import { defineChannel, moduleChannels } from "@sixthsummit/ship-realtime";
+import {
+  defineWebhook,
+  defineWebhookVerifier,
+  webhookSecret,
+  webhookVerifierToken,
+} from "@sixthsummit/ship-webhooks";
 import { z } from "zod";
 import type {
   ApplicationContractOf,
@@ -133,7 +135,7 @@ const application = defineApp({
       providers: [],
       imports: [],
       exports: [],
-      channels: [activity, heartbeat, opaque],
+      extensions: moduleChannels([activity, heartbeat, opaque]),
     }),
     defineModule({
       id: "clock",

@@ -1,10 +1,8 @@
 import type { AnyModule, AnyOperation, CompiledApplication } from "@sixthsummit/ship-core";
 import {
   type ApplicationExecutor,
-  cacheControlHeader,
   checkOperationAccess,
   createExecutor,
-  describeWebhookOperation,
   isActorResolver,
   normalizeActorResolution,
   type OperationActor,
@@ -16,6 +14,16 @@ import {
   operationIdentity,
   validateOperationFailureHeaders,
 } from "@sixthsummit/ship-core";
+import type { AnyWebhook } from "@sixthsummit/ship-webhooks";
+
+function webhookReceiveOf(operation: AnyOperation): AnyWebhook | undefined {
+  const ext = operation.extensions?.["ship.webhooks"];
+  if (typeof ext !== "object" || ext === null) return undefined;
+  if (Reflect.get(ext, "role") !== "receive") return undefined;
+  const webhook = Reflect.get(ext, "webhook");
+  return typeof webhook === "object" && webhook !== null ? (webhook as AnyWebhook) : undefined;
+}
+
 import { type Context, Hono } from "hono";
 import { type HonoAuthenticationOptions, isHonoCredentialAdapter } from "./auth.js";
 import { assertCorsOptions, createCorsMiddleware, type HonoCorsOptions } from "./cors.js";
@@ -260,21 +268,19 @@ export function createHonoAdapter<
   // and operation, streaming and webhook responses all carry the policy.
   if (options.cors !== undefined) app.use("*", createCorsMiddleware(options.cors, routes));
 
-  const webhookRoutes = routes.filter(
-    (operation) => describeWebhookOperation(operation)?.role === "receive",
-  );
+  const webhookRoutes = routes.filter((operation) => webhookReceiveOf(operation) !== undefined);
   if (webhookRoutes.length > 0) assertWebhookOptions(options.webhooks);
 
   for (const operation of routes) {
     const transport = operation.transport;
     if (!isHttpTransport(transport)) continue;
 
-    const role = describeWebhookOperation(operation);
-    if (role?.role === "receive" && options.webhooks) {
+    const webhook = webhookReceiveOf(operation);
+    if (webhook && options.webhooks) {
       app.on(
         transport.metadata.method,
         transport.metadata.path,
-        createWebhookRoute(operation, role.webhook, transport, {
+        createWebhookRoute(operation, webhook, transport, {
           executor,
           webhooks: options.webhooks,
           generateRequestId: options.generateRequestId,
@@ -619,7 +625,7 @@ function collectHttpOperations(
         { operationId: operation.id },
       );
     }
-    const isWebhook = describeWebhookOperation(operation)?.role === "receive";
+    const isWebhook = webhookReceiveOf(operation) !== undefined;
     for (const location of Object.keys(operation.input)) {
       // Webhook operations carry the framework-owned `verified` location that
       // the webhook route fills after verification.
@@ -1040,12 +1046,16 @@ function isSafeRedirectLocation(value: unknown): value is string {
 function applyCacheHeaders(
   headers: Headers,
   result: OperationSuccessResult,
-  operation: AnyOperation,
+  _operation: AnyOperation,
 ): void {
-  if (!operation.cache || result.cache === undefined) return;
-  headers.set("x-ship-cache", result.cache);
-  if (!headers.has("cache-control")) {
-    headers.set("cache-control", cacheControlHeader(operation.cache, operation.access));
+  const cacheExt = result.extensions?.["ship.cache"];
+  if (typeof cacheExt !== "object" || cacheExt === null) return;
+  const status = Reflect.get(cacheExt, "status");
+  const cacheControl = Reflect.get(cacheExt, "cacheControl");
+  if (status !== "hit" && status !== "miss") return;
+  headers.set("x-ship-cache", status);
+  if (!headers.has("cache-control") && typeof cacheControl === "string") {
+    headers.set("cache-control", cacheControl);
   }
 }
 

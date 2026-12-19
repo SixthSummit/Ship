@@ -1,4 +1,4 @@
-import type { JobIntervalTrigger, JobScheduleTrigger } from "@sixthsummit/ship-core";
+import type { JobIntervalTrigger, JobScheduleTrigger } from "@sixthsummit/ship-jobs";
 
 /**
  * The first occurrence strictly after `from` for an interval or cron trigger.

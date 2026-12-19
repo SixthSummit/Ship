@@ -1,15 +1,5 @@
 import type { OperationAccess } from "./access.js";
 import {
-  type AttachmentGraphNode,
-  checkOperationAttachments,
-  collectAttachmentOwners,
-  isAttachmentDependencyToken,
-  projectAttachments,
-} from "./attachment.js";
-import type { CacheScope } from "./cache.js";
-import { cacheControlHeader, isCacheBackendDependencyToken } from "./cache.js";
-import { cacheInvalidationOutbox } from "./cache-invalidation.js";
-import {
   type DependencyBindings,
   type DependencyToken,
   isEffectDependencyToken,
@@ -26,16 +16,6 @@ import {
   isKernelExtension,
 } from "./extension.js";
 import { isIdempotencyStoreDependencyToken } from "./idempotency.js";
-import type { AnyJob, JobDeclaration, JobTrigger, JobWorkerMode } from "./job.js";
-import {
-  describeJobOperation,
-  isJob,
-  isJobDependencyToken,
-  isJobEnqueueDependencyToken,
-  JOB_BACKEND_ID,
-  JOB_LOCK_PROVIDER_ID,
-} from "./job.js";
-import { collectMailerOwners, type MailerGraphNode, projectMailers } from "./mail.js";
 import type { AnyModule } from "./module.js";
 import { isShipModule } from "./module.js";
 import type {
@@ -55,30 +35,8 @@ import {
 import type { AnyOutbox } from "./outbox.js";
 import { describeOutboxOperation, isOutboxDependencyToken } from "./outbox.js";
 import type { AnyProvider } from "./provider.js";
-import {
-  type ChannelGraphNode,
-  checkOperationPublications,
-  collectChannelOwners,
-  isChannelPublicationToken,
-  projectChannels,
-} from "./realtime.js";
-import {
-  checkRealtimePublicationDispatch,
-  type PublicationDelivery,
-  publicationDelivery,
-} from "./realtime-publication.js";
-import {
-  checkOperationRichText,
-  collectRichTextOwners,
-  isRichTextDependencyToken,
-  projectRichText,
-  type RichTextGraphNode,
-  richTextBindingsOf,
-  richTextForBinding,
-} from "./rich-text.js";
 
 const APPLICATION_ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/;
-const WORKER_MODES = new Set<JobWorkerMode>(["api", "worker", "all"]);
 
 export type ApplicationDiagnosticCode =
   | "SHIP_APP_DEFINITION_INVALID"
@@ -121,54 +79,6 @@ export type ApplicationDiagnosticCode =
   | "SHIP_OPERATION_STREAM_LIMIT_MISSING"
   | "SHIP_OPERATION_STREAM_OUTPUT_INVALID"
   | "SHIP_OPERATION_STREAM_IDEMPOTENCY_FORBIDDEN"
-  | "SHIP_OPERATION_STREAM_CACHE_FORBIDDEN"
-  | "SHIP_CACHE_TRANSACTION_FORBIDDEN"
-  | "SHIP_CACHE_BACKEND_UNBOUND"
-  | "SHIP_CACHE_SCOPE_ACTOR_INVALID"
-  | "SHIP_CACHE_INVALIDATES_TRANSACTION_INVALID"
-  | "SHIP_CACHE_INVALIDATION_DISPATCHER_MISSING"
-  | "SHIP_CACHE_PROVIDER_LIFETIME_INVALID"
-  | "SHIP_CACHE_TAG_UNKNOWN"
-  | "SHIP_CACHE_TAG_SCOPE_UNMATCHED"
-  | "SHIP_CACHE_INVALIDATES_ACTOR_INVALID"
-  | "SHIP_CACHE_PUBLIC_SCOPE_PROTECTED"
-  | "SHIP_CACHE_PUBLIC_SCOPE_FORBIDDEN"
-  | "SHIP_CACHE_VARY_SUBJECT_PUBLIC"
-  | "SHIP_CHANNEL_ID_DUPLICATE"
-  | "SHIP_CHANNEL_PAYLOAD_UNPROJECTABLE"
-  | "SHIP_CHANNEL_UNDECLARED"
-  | "SHIP_CHANNEL_IMPORT_REQUIRED"
-  | "SHIP_OPERATION_PUBLISH_UNBOUND"
-  | "SHIP_OPERATION_PUBLISH_UNDECLARED"
-  | "SHIP_OPERATION_PUBLISH_TRANSACTION_FORBIDDEN"
-  | "SHIP_APP_RUNTIME_INVALID"
-  | "SHIP_JOB_ID_DUPLICATE"
-  | "SHIP_JOB_LOCK_PROVIDER_MISSING"
-  | "SHIP_JOB_LOCK_PROVIDER_LIFETIME_INVALID"
-  | "SHIP_JOB_BACKEND_PROVIDER_LIFETIME_INVALID"
-  | "SHIP_JOB_BACKEND_BINDING_FORBIDDEN"
-  | "SHIP_JOB_DEPENDENCY_MISSING"
-  | "SHIP_JOB_HTTP_TRIGGER_UNBOUND"
-  | "SHIP_JOB_SINGLE_RUNNER_UNKEYED"
-  | "SHIP_PROVIDER_JOB_FORBIDDEN"
-  | "SHIP_OPERATION_PUBLISH_DISPATCHER_MISSING"
-  | "SHIP_ATTACHMENT_ID_DUPLICATE"
-  | "SHIP_ATTACHMENT_MODULE_ID_MISMATCH"
-  | "SHIP_ATTACHMENT_STORAGE_MODULE_MISSING"
-  | "SHIP_ATTACHMENT_UNDECLARED"
-  | "SHIP_ATTACHMENT_IMPORT_REQUIRED"
-  | "SHIP_ATTACHMENT_PROVIDER_LIFETIME_INVALID"
-  | "SHIP_RICH_TEXT_ID_DUPLICATE"
-  | "SHIP_RICH_TEXT_MODULE_ID_MISMATCH"
-  | "SHIP_RICH_TEXT_ATTACHMENT_UNDECLARED"
-  | "SHIP_RICH_TEXT_PROVIDER_MISSING"
-  | "SHIP_RICH_TEXT_UNDECLARED"
-  | "SHIP_RICH_TEXT_IMPORT_REQUIRED"
-  | "SHIP_RICH_TEXT_PROVIDER_LIFETIME_INVALID"
-  | "SHIP_OPERATION_ATTACHMENT_UNBOUND"
-  | "SHIP_OPERATION_ATTACHMENT_UNDECLARED"
-  | "SHIP_MAILER_ID_DUPLICATE"
-  | "SHIP_MAILER_ID_MISMATCH"
   | "SHIP_APP_EXTENSION_INVALID"
   | "SHIP_EXTENSION_ID_DUPLICATE"
   | "SHIP_EXTENSION_UNREGISTERED"
@@ -204,17 +114,6 @@ export class ApplicationCompilationError extends Error {
   }
 }
 
-export interface ApplicationWorkerRuntimeOptions {
-  /** Which role this process plays for declared jobs; `api` starts no workers. */
-  readonly mode: JobWorkerMode;
-  /** Process-wide in-flight cap across every job; adapters default when absent. */
-  readonly budget?: number;
-}
-
-export interface ApplicationRuntimeOptions {
-  readonly workers?: ApplicationWorkerRuntimeOptions;
-}
-
 export interface ApplicationDefinition<
   TId extends string,
   TModules extends readonly AnyModule[],
@@ -224,8 +123,6 @@ export interface ApplicationDefinition<
   readonly modules: TModules;
   /** Optional kernel extensions composed explicitly onto this application. */
   readonly extensions?: TExtensions;
-  /** Deployment-shaped runtime declarations read by `startJobRuntime`. */
-  readonly runtime?: ApplicationRuntimeOptions;
 }
 
 type ModuleUnion<TModules extends readonly AnyModule[]> = TModules[number];
@@ -262,7 +159,6 @@ export interface CompiledApplication<
   readonly graph: ApplicationGraph;
   /** Non-fatal diagnostics (warnings) retained from compilation. */
   readonly diagnostics: readonly ApplicationDiagnostic[];
-  readonly runtime: ApplicationRuntimeOptions;
 }
 
 export interface ApplicationGraph {
@@ -272,43 +168,10 @@ export interface ApplicationGraph {
   readonly operations: readonly OperationGraphNode[];
   readonly providers: readonly ProviderGraphNode[];
   readonly outboxes: readonly OutboxGraphNode[];
-  /** Non-fatal compilation findings, such as an invalidated tag no read declares. */
+  /** Non-fatal compilation findings. */
   readonly diagnostics?: readonly ApplicationDiagnostic[];
-  readonly channels: readonly ChannelGraphNode[];
-  readonly jobs: readonly JobGraphNode[];
-  /** Declared managed attachments; absent provider detail by design. */
-  readonly attachments: readonly AttachmentGraphNode[];
-  /** Declared mailers and their message names; templates and payload schemas are never projected. */
-  readonly mailers: readonly MailerGraphNode[];
-  /** Declared rich text fields with their schema version and extension specs; renderers are never projected. */
-  readonly richText: readonly RichTextGraphNode[];
   /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
   readonly extensions?: Readonly<Record<string, ExtensionJsonValue>>;
-}
-
-export interface JobGraphNode {
-  readonly id: string;
-  readonly moduleId: string;
-  readonly trigger: JobTrigger;
-  readonly concurrency: JobDeclaration["concurrency"];
-  readonly retry: JobDeclaration["retry"];
-  readonly retention?: JobDeclaration["retention"];
-  readonly transaction: JobDeclaration["transaction"];
-  readonly effects: readonly string[];
-  /** Jobs this job declares it enqueues through `jobDependency()`. */
-  readonly enqueues: readonly string[];
-  readonly operations: {
-    /** Transport-projected trigger operations bound to this job. */
-    readonly triggers: readonly string[];
-    /** Operations and jobs that enqueue this job. */
-    readonly enqueuedBy: readonly string[];
-  };
-}
-
-export interface OperationJobGraphNode {
-  readonly role: "job" | "trigger" | "cleanup" | "management" | "enqueue" | "backend" | "lock";
-  readonly jobId?: string;
-  readonly action?: string;
 }
 
 export interface OutboxIntentGraphNode {
@@ -347,22 +210,6 @@ export interface OperationOutboxGraphNode {
   readonly intents?: readonly string[];
 }
 
-export interface OperationCacheGraphNode {
-  readonly ttlMs: number;
-  readonly scope: CacheScope;
-  readonly tags: readonly string[];
-  /** True when the operation narrows its key with a vary(input) function. */
-  readonly varies: boolean;
-  readonly backendId: string;
-  /** The Cache-Control value HTTP adapters project for this policy. */
-  readonly cacheControl: string;
-}
-
-export interface OperationInvalidationGraphNode {
-  readonly tag: string;
-  readonly scope: "actor" | "tenant";
-}
-
 export interface OperationIdempotencyGraphNode {
   readonly windowMs: number;
   readonly storeId: string;
@@ -374,10 +221,6 @@ export interface ModuleGraphNode {
   readonly operations: readonly string[];
   readonly providers: readonly string[];
   readonly exports: readonly string[];
-  readonly channels: readonly string[];
-  readonly attachments: readonly string[];
-  readonly mailers: readonly string[];
-  readonly richText: readonly string[];
   /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
   readonly extensions?: Readonly<Record<string, ExtensionJsonValue>>;
 }
@@ -397,19 +240,6 @@ export interface OperationGraphNode {
   readonly transport?: TransportGraphNode;
   readonly outbox?: readonly OperationOutboxGraphNode[];
   readonly idempotency?: OperationIdempotencyGraphNode;
-  readonly cache?: OperationCacheGraphNode;
-  /** Cache tags this write operation purges through the cache-invalidation outbox. */
-  readonly invalidates?: readonly string[];
-  /** The subset of `invalidates` purged for the write's own actor or authentic tenant only. */
-  readonly invalidatesScoped?: readonly OperationInvalidationGraphNode[];
-  readonly publishes: readonly string[];
-  readonly job?: readonly OperationJobGraphNode[];
-  /** Present when the operation publishes: immediate on `none`, through the outbox on `write`. */
-  readonly publicationDelivery?: PublicationDelivery;
-  /** Managed attachment ids this operation binds. */
-  readonly attachments?: readonly string[];
-  /** Rich text field ids this operation binds. */
-  readonly richText?: readonly string[];
   /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
   readonly extensions?: Readonly<Record<string, ExtensionJsonValue>>;
 }
@@ -424,16 +254,7 @@ export interface ProviderGraphNode {
   readonly moduleId: string;
   readonly lifetime: "singleton" | "operation";
   readonly dependencies: readonly DependencyGraphNode[];
-  readonly scope?:
-    | "unit-of-work"
-    | "effect"
-    | "outbox"
-    | "idempotency"
-    | "cache"
-    | "job"
-    | "attachment"
-    | "rich-text"
-    | "extension";
+  readonly scope?: "unit-of-work" | "effect" | "outbox" | "idempotency" | "extension";
   readonly delivery?: "immediate";
   readonly extensionId?: string;
   readonly extensionRole?: string;
@@ -442,19 +263,8 @@ export interface ProviderGraphNode {
 export interface DependencyGraphNode {
   readonly name: string;
   readonly providerId: string;
-  readonly scope?:
-    | "unit-of-work"
-    | "effect"
-    | "outbox"
-    | "idempotency"
-    | "cache"
-    | "job"
-    | "attachment"
-    | "rich-text"
-    | "extension";
-  readonly role?: "writer" | "backend" | "enqueue" | "lock";
-  /** For job enqueue bindings: the job that will be enqueued. */
-  readonly jobId?: string;
+  readonly scope?: "unit-of-work" | "effect" | "outbox" | "idempotency" | "extension";
+  readonly role?: "writer" | "backend";
   readonly extensionId?: string;
   readonly extensionRole?: string;
 }
@@ -562,20 +372,6 @@ export function compileApp<
       extensionState,
     ),
     diagnostics: warnings,
-    runtime: projectRuntime(definition.runtime),
-  });
-}
-
-function projectRuntime(runtime: ApplicationRuntimeOptions | undefined): ApplicationRuntimeOptions {
-  return Object.freeze({
-    ...(runtime?.workers
-      ? {
-          workers: Object.freeze({
-            mode: runtime.workers.mode,
-            ...(runtime.workers.budget !== undefined ? { budget: runtime.workers.budget } : {}),
-          }),
-        }
-      : {}),
   });
 }
 
@@ -630,33 +426,6 @@ function assertApplicationDefinition(
       ),
     ]);
   }
-
-  const runtime = Reflect.get(definition, "runtime");
-  if (runtime !== undefined) {
-    const workers =
-      typeof runtime === "object" && runtime !== null && Reflect.get(runtime, "workers");
-    const mode = typeof workers === "object" && workers !== null && Reflect.get(workers, "mode");
-    const budget =
-      typeof workers === "object" && workers !== null && Reflect.get(workers, "budget");
-    if (
-      typeof runtime !== "object" ||
-      runtime === null ||
-      (workers !== undefined &&
-        (typeof workers !== "object" ||
-          workers === null ||
-          !WORKER_MODES.has(mode as JobWorkerMode) ||
-          (budget !== undefined && !(Number.isInteger(budget) && (budget as number) > 0))))
-    ) {
-      throw new ApplicationCompilationError([
-        diagnostic(
-          "SHIP_APP_RUNTIME_INVALID",
-          "application runtime.workers must declare mode api, worker, or all with an optional positive integer budget",
-          'Pass runtime: { workers: { mode: "worker", budget: 8 } } or omit runtime.',
-          { appId: id, path: "runtime.workers" },
-        ),
-      ]);
-    }
-  }
 }
 
 function compileDiagnostics(
@@ -708,16 +477,11 @@ function compileDiagnostics(
 
     for (const operation of [...module.operations].sort(compareBy((item) => item.id))) {
       if (!operation.id.startsWith(`${module.id}.`)) {
-        const jobRole = describeJobOperation(operation);
         diagnostics.push(
           diagnostic(
             "SHIP_MODULE_OPERATION_ID_MISMATCH",
             `operation ${JSON.stringify(operation.id)} is not namespaced by module ${JSON.stringify(module.id)}`,
-            jobRole?.role === "management"
-              ? `defineJobManagement({ prefix }) must use the owning module id: pass prefix ${JSON.stringify(module.id)} or compose the operations into a module with that id.`
-              : jobRole?.role === "job"
-                ? `Job ids are namespaced by the module that owns them: rename the job so its id starts with ${JSON.stringify(`${module.id}.`)}.`
-                : `Rename the operation so its id starts with ${JSON.stringify(`${module.id}.`)}.`,
+            `Rename the operation so its id starts with ${JSON.stringify(`${module.id}.`)}.`,
             { appId, moduleId: module.id, operationId: operation.id, path: "operations" },
           ),
         );
@@ -773,11 +537,6 @@ function compileDiagnostics(
       }
     }
   }
-
-  const channelOwners = collectChannelOwners(appId, sortedModules, diagnostics);
-  const attachmentOwners = collectAttachmentOwners(appId, sortedModules, diagnostics);
-  collectMailerOwners(appId, sortedModules, diagnostics);
-  const richTextOwners = collectRichTextOwners(appId, sortedModules, diagnostics);
 
   for (const module of sortedModules) {
     checkUnregisteredExtensionReferences(appId, module, extensionsById, diagnostics);
@@ -888,27 +647,10 @@ function compileDiagnostics(
       checkOperationEffects(appId, module, operation, diagnostics);
       checkOperationOutbox(appId, module, operation, diagnostics);
       checkOperationStream(appId, module, operation, diagnostics);
-      checkOperationCache(appId, module, operation, diagnostics);
-      checkOperationPublications(appId, module, operation, channelOwners, diagnostics);
-      checkOperationAttachments(appId, module, operation, attachmentOwners, diagnostics);
-      checkOperationRichText(appId, module, operation, richTextOwners, diagnostics);
-      checkOperationJobBindings(appId, module, operation, diagnostics);
       checkDependencies(
         appId,
         module,
         operation.dependencies,
-        providerOwners,
-        modulesById,
-        diagnostics,
-        { operationId: operation.id, pathPrefix: "dependencies" },
-      );
-      // A rich text field with embedded objects is scoped by the executor
-      // together with its attachment capability, so that capability must be
-      // reachable from the binding operation exactly like a direct binding.
-      checkDependencies(
-        appId,
-        module,
-        embeddedAttachmentBindings(operation),
         providerOwners,
         modulesById,
         diagnostics,
@@ -923,17 +665,6 @@ function compileDiagnostics(
           modulesById,
           diagnostics,
           { operationId: operation.id, pathPrefix: "idempotency" },
-        );
-      }
-      if (operation.invalidates && operation.invalidates.length > 0) {
-        checkDependencies(
-          appId,
-          module,
-          { outbox: cacheInvalidationOutbox.writer },
-          providerOwners,
-          modulesById,
-          diagnostics,
-          { operationId: operation.id, pathPrefix: "invalidates" },
         );
       }
     }
@@ -984,89 +715,6 @@ function compileDiagnostics(
           ),
         );
       }
-      if (isRichTextDependencyToken(provider.token) && provider.lifetime !== "singleton") {
-        diagnostics.push(
-          diagnostic(
-            "SHIP_RICH_TEXT_PROVIDER_LIFETIME_INVALID",
-            `rich text capability provider ${JSON.stringify(provider.token.id)} must use singleton lifetime`,
-            "Bind one capability per field; the executor scopes it to each run's transaction.",
-            {
-              appId,
-              moduleId: module.id,
-              providerId: provider.token.id,
-              path: "providers.lifetime",
-            },
-          ),
-        );
-      }
-      if (isAttachmentDependencyToken(provider.token) && provider.lifetime !== "singleton") {
-        diagnostics.push(
-          diagnostic(
-            "SHIP_ATTACHMENT_PROVIDER_LIFETIME_INVALID",
-            `attachment capability provider ${JSON.stringify(provider.token.id)} must use singleton lifetime`,
-            "Bind one capability per attachment; the executor scopes it to each run's transaction.",
-            {
-              appId,
-              moduleId: module.id,
-              providerId: provider.token.id,
-              path: "providers.lifetime",
-            },
-          ),
-        );
-      }
-      if (isCacheBackendDependencyToken(provider.token) && provider.lifetime !== "singleton") {
-        diagnostics.push(
-          diagnostic(
-            "SHIP_CACHE_PROVIDER_LIFETIME_INVALID",
-            `cache backend provider ${JSON.stringify(provider.token.id)} must use singleton lifetime`,
-            "A per-operation cache backend cannot share entries or single-flight across invocations.",
-            {
-              appId,
-              moduleId: module.id,
-              providerId: provider.token.id,
-              path: "providers.lifetime",
-            },
-          ),
-        );
-      }
-      if (
-        (provider.token.id === JOB_BACKEND_ID || provider.token.id === JOB_LOCK_PROVIDER_ID) &&
-        provider.lifetime !== "singleton"
-      ) {
-        const isBackend = provider.token.id === JOB_BACKEND_ID;
-        diagnostics.push(
-          diagnostic(
-            isBackend
-              ? "SHIP_JOB_BACKEND_PROVIDER_LIFETIME_INVALID"
-              : "SHIP_JOB_LOCK_PROVIDER_LIFETIME_INVALID",
-            `${isBackend ? "job backend" : "job lock"} provider ${JSON.stringify(provider.token.id)} must use singleton lifetime`,
-            isBackend
-              ? "Bind one durable job backend per process; per-operation backends cannot own workers or schedules."
-              : "Bind one lock provider per process so single-runner leases are observed across every run.",
-            {
-              appId,
-              moduleId: module.id,
-              providerId: provider.token.id,
-              path: "providers.lifetime",
-            },
-          ),
-        );
-      }
-      if (Object.values(provider.dependencies).some(isJobDependencyToken)) {
-        diagnostics.push(
-          diagnostic(
-            "SHIP_PROVIDER_JOB_FORBIDDEN",
-            `provider ${JSON.stringify(provider.token.id)} cannot depend on a job token`,
-            "Bind job enqueuers and the job backend directly on operations so job-to-job edges stay visible.",
-            {
-              appId,
-              moduleId: module.id,
-              providerId: provider.token.id,
-              path: "providers.dependencies",
-            },
-          ),
-        );
-      }
       if (Object.values(provider.dependencies).some(isOutboxDependencyToken)) {
         diagnostics.push(
           diagnostic(
@@ -1110,9 +758,6 @@ function compileDiagnostics(
   }
 
   checkOutboxCoverage(appId, sortedModules, diagnostics);
-  checkCacheTags(appId, sortedModules, diagnostics);
-  checkJobs(appId, sortedModules, providerOwners, diagnostics);
-  checkRealtimePublicationDispatch(appId, sortedModules, diagnostics);
 
   const getExtensionState = <TOtherState = unknown>(extensionId: string): TOtherState | undefined =>
     extensionStateMap.get(extensionId) as TOtherState | undefined;
@@ -1220,9 +865,7 @@ function compileDiagnostics(
 }
 
 function resolvedTokenProviderId(token: DependencyToken): string {
-  // A per-job enqueuer resolves through the shared job backend provider; an
-  // extension token can redirect checks to its backing provider.
-  if (isJobEnqueueDependencyToken(token)) return JOB_BACKEND_ID;
+  // An extension token can redirect checks to its backing provider.
   if (isExtensionDependencyToken(token) && token.providerId !== undefined) return token.providerId;
   return token.id;
 }
@@ -1367,140 +1010,6 @@ function checkDependencies(
           context,
         ),
       );
-    }
-  }
-}
-
-/** The attachment bindings a rich text field with embedded objects implies, keyed next to the field binding. */
-function embeddedAttachmentBindings(operation: AnyOperation): DependencyBindings {
-  const bindings: Record<string, DependencyToken> = {};
-  for (const [name, token] of Object.entries(operation.dependencies)) {
-    if (!isRichTextDependencyToken(token)) continue;
-    const field = richTextForBinding(token);
-    if (field?.attachment) bindings[`${name}.attachment`] = field.attachment.binding;
-  }
-  return bindings;
-}
-
-function checkOperationJobBindings(
-  appId: string,
-  module: AnyModule,
-  operation: AnyOperation,
-  diagnostics: ApplicationDiagnostic[],
-): void {
-  const role = describeJobOperation(operation);
-  if (role?.role !== "job") return;
-  for (const [name, token] of Object.entries(operation.dependencies).sort(([left], [right]) =>
-    left.localeCompare(right),
-  )) {
-    if (!isJobDependencyToken(token) || token.role !== "backend") continue;
-    diagnostics.push(
-      diagnostic(
-        "SHIP_JOB_BACKEND_BINDING_FORBIDDEN",
-        `job ${JSON.stringify(operation.id)} binds the raw job backend ${JSON.stringify(token.id)}`,
-        "Declare each job it starts with jobDependency(job) so job-to-job edges are visible in the graph.",
-        {
-          appId,
-          moduleId: module.id,
-          operationId: operation.id,
-          providerId: token.id,
-          path: `dependencies.${name}`,
-        },
-      ),
-    );
-  }
-}
-
-function checkJobs(
-  appId: string,
-  modules: readonly AnyModule[],
-  providerOwners: ReadonlyMap<string, AnyModule>,
-  diagnostics: ApplicationDiagnostic[],
-): void {
-  const jobs = new Map<string, { module: AnyModule; job: AnyJob }>();
-  const triggers = new Set<string>();
-  for (const module of modules) {
-    for (const operation of [...module.operations].sort(compareBy((item) => item.id))) {
-      if (isJob(operation)) {
-        const previous = jobs.get(operation.id);
-        if (previous && previous.job !== operation) {
-          diagnostics.push(
-            diagnostic(
-              "SHIP_JOB_ID_DUPLICATE",
-              `job id ${JSON.stringify(operation.id)} is declared by both ${JSON.stringify(previous.module.id)} and ${JSON.stringify(module.id)}`,
-              "Give each job one globally unique id; schedules, locks and dead-letter records are keyed by it.",
-              { appId, moduleId: module.id, operationId: operation.id, path: "operations" },
-            ),
-          );
-        } else {
-          jobs.set(operation.id, { module, job: operation });
-        }
-      }
-      const role = describeJobOperation(operation);
-      if (role?.role === "trigger") triggers.add(role.jobId);
-    }
-  }
-
-  const lockBound = providerOwners.has(JOB_LOCK_PROVIDER_ID);
-  for (const [jobId, { module, job }] of [...jobs].sort(([left], [right]) =>
-    left.localeCompare(right),
-  )) {
-    const context = { appId, moduleId: module.id, operationId: jobId };
-    if (job.job.concurrency.mode === "single-runner") {
-      if (!lockBound) {
-        diagnostics.push(
-          diagnostic(
-            "SHIP_JOB_LOCK_PROVIDER_MISSING",
-            `single-runner job ${JSON.stringify(jobId)} has no lock provider bound`,
-            `Bind a LockProvider to ${JSON.stringify(JOB_LOCK_PROVIDER_ID)} (for example advisoryLockProvider() or the adapter's Redis lock) so one runner per (jobId, key) is enforced across processes.`,
-            { ...context, providerId: JOB_LOCK_PROVIDER_ID, path: "concurrency" },
-          ),
-        );
-      }
-      if (!job.job.concurrency.keyed) {
-        diagnostics.push(
-          diagnostic(
-            "SHIP_JOB_SINGLE_RUNNER_UNKEYED",
-            `single-runner job ${JSON.stringify(jobId)} runs on one global lock: ${job.job.concurrency.reason ?? ""}`.trimEnd(),
-            "Prefer concurrency.key(input) (for example the tenant) so independent keys run concurrently; keep reason only when one global runner is intended.",
-            { ...context, path: "concurrency.key", severity: "warning" },
-          ),
-        );
-      }
-    }
-    if (job.job.trigger.kind === "http" && !triggers.has(jobId)) {
-      diagnostics.push(
-        diagnostic(
-          "SHIP_JOB_HTTP_TRIGGER_UNBOUND",
-          `job ${JSON.stringify(jobId)} declares an http trigger but no trigger operation is composed into the application`,
-          "Add the operation from httpJobTrigger(job) (@sixthsummit/ship-hono) to a module or change the trigger kind.",
-          { ...context, path: "trigger" },
-        ),
-      );
-    }
-  }
-
-  for (const module of modules) {
-    for (const operation of module.operations) {
-      for (const [name, token] of Object.entries(operation.dependencies).sort(([left], [right]) =>
-        left.localeCompare(right),
-      )) {
-        if (!isJobEnqueueDependencyToken(token)) continue;
-        if (jobs.get(token.job.id)?.job === token.job) continue;
-        diagnostics.push(
-          diagnostic(
-            "SHIP_JOB_DEPENDENCY_MISSING",
-            `operation ${JSON.stringify(operation.id)} enqueues job ${JSON.stringify(token.job.id)} that is not composed into the application`,
-            `Add the ${JSON.stringify(token.job.id)} job to a module or remove the jobDependency() binding.`,
-            {
-              appId,
-              moduleId: module.id,
-              operationId: operation.id,
-              path: `dependencies.${name}`,
-            },
-          ),
-        );
-      }
     }
   }
 }
@@ -1662,8 +1171,8 @@ function checkOperationEffects(
   operation: AnyOperation,
   diagnostics: ApplicationDiagnostic[],
 ): void {
-  const dependencyEffects = Object.entries(operation.dependencies).filter(
-    ([, token]) => isEffectDependencyToken(token) && !isChannelPublicationToken(token),
+  const dependencyEffects = Object.entries(operation.dependencies).filter(([, token]) =>
+    isEffectDependencyToken(token),
   );
   const declaredIds = new Set(operation.effects.map((effect) => effect.id));
   const dependencyIds = new Set(dependencyEffects.map(([, effect]) => effect.id));
@@ -1744,204 +1253,6 @@ function checkOperationOutbox(
         },
       ),
     );
-  }
-}
-
-function checkOperationCache(
-  appId: string,
-  module: AnyModule,
-  operation: AnyOperation,
-  diagnostics: ApplicationDiagnostic[],
-): void {
-  const context = { appId, moduleId: module.id, operationId: operation.id };
-  if (operation.cache) {
-    if (transactionMode(operation) === "write") {
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_TRANSACTION_FORBIDDEN",
-          `write operation ${JSON.stringify(operation.id)} declares a read cache`,
-          "Declare cache only on transaction none or read operations; a write result is never replayed.",
-          { ...context, path: "cache" },
-        ),
-      );
-    }
-    if (!Object.values(operation.dependencies).some(isCacheBackendDependencyToken)) {
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_BACKEND_UNBOUND",
-          `operation ${JSON.stringify(operation.id)} declares a cache without binding a cache backend`,
-          "Add a cacheBackendDependency() binding to the operation dependencies.",
-          { ...context, path: "dependencies" },
-        ),
-      );
-    }
-    if (operation.cache.scope === "public" && operation.access.kind === "optional-identity") {
-      // Optional identity exists to let a handler answer differently for an
-      // anonymous and an identified caller; one shared entry would serve
-      // whichever answer landed first to everyone.
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_PUBLIC_SCOPE_FORBIDDEN",
-          `operation ${JSON.stringify(operation.id)} caches one shared entry but its optional-identity access declares that its output varies by caller`,
-          "Use scope actor for identified callers, or public access when the output is the same for everyone.",
-          { ...context, path: "cache.scope" },
-        ),
-      );
-    } else if (operation.cache.scope === "public" && operation.access.kind !== "public") {
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_PUBLIC_SCOPE_PROTECTED",
-          `operation ${JSON.stringify(operation.id)} caches one shared entry behind ${operation.access.kind} access: every caller allowed in observes the same stored result`,
-          "Confirm the handler output carries no per-caller dimension, or use scope actor or tenant. The HTTP projection stays Cache-Control: private.",
-          { ...context, path: "cache.scope", severity: "warning" },
-        ),
-      );
-    }
-    if (operation.cache.scope === "public" && (operation.cache.vary?.length ?? 0) >= 2) {
-      // Arity is the cheap signal: a vary that names the subject parameter
-      // reads it. Keying a shared entry by the actor is actor scope in disguise.
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_VARY_SUBJECT_PUBLIC",
-          `operation ${JSON.stringify(operation.id)} caches one shared entry but its vary(input, subject) reads the subject`,
-          "A public read whose key depends on the actor is actor-scoped: declare scope actor, or derive vary from input alone.",
-          { ...context, path: "cache.vary", severity: "warning" },
-        ),
-      );
-    }
-    if (
-      operation.cache.scope === "actor" &&
-      (operation.access.kind === "public" || operation.access.kind === "optional-identity")
-    ) {
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_SCOPE_ACTOR_INVALID",
-          `operation ${JSON.stringify(operation.id)} caches per actor but its access does not require one`,
-          "Use scope public for anonymous reads, or require an authenticated actor.",
-          { ...context, path: "cache.scope" },
-        ),
-      );
-    }
-  }
-  if (
-    operation.invalidates?.some((item) => item.scope === "actor") &&
-    (operation.access.kind === "public" || operation.access.kind === "optional-identity")
-  ) {
-    diagnostics.push(
-      diagnostic(
-        "SHIP_CACHE_INVALIDATES_ACTOR_INVALID",
-        `operation ${JSON.stringify(operation.id)} invalidates per actor but its access does not require one`,
-        "Require an authenticated actor on the write, or use the plain tag form to purge every actor's entries.",
-        { ...context, path: "invalidates" },
-      ),
-    );
-  }
-  if (
-    operation.invalidates &&
-    operation.invalidates.length > 0 &&
-    transactionMode(operation) !== "write"
-  ) {
-    diagnostics.push(
-      diagnostic(
-        "SHIP_CACHE_INVALIDATES_TRANSACTION_INVALID",
-        `operation ${JSON.stringify(operation.id)} declares invalidates without a write transaction`,
-        "Set transaction to write so the purge intent commits or rolls back with the change it describes.",
-        { ...context, path: "invalidates" },
-      ),
-    );
-  }
-}
-
-function checkCacheTags(
-  appId: string,
-  modules: readonly AnyModule[],
-  diagnostics: ApplicationDiagnostic[],
-): void {
-  const cachedTags = new Set<string>();
-  /** `<scope>:<tag>` for every actor- or tenant-scoped read, the only readers a scoped purge reaches. */
-  const scopedCachedTags = new Set<string>();
-  const invalidators: { module: AnyModule; operation: AnyOperation }[] = [];
-  let dispatched = false;
-  for (const module of modules) {
-    for (const operation of module.operations) {
-      for (const tag of operation.cache?.tags ?? []) {
-        cachedTags.add(tag);
-        if (operation.cache?.scope !== "public") {
-          scopedCachedTags.add(`${operation.cache?.scope}:${tag}`);
-        }
-      }
-      if (operation.invalidates && operation.invalidates.length > 0) {
-        invalidators.push({ module, operation });
-      }
-      const role = describeOutboxOperation(operation);
-      if (
-        role?.role === "dispatcher" &&
-        role.outboxId === cacheInvalidationOutbox.id &&
-        role.intentIds.length > 0
-      ) {
-        dispatched = true;
-      }
-    }
-  }
-  for (const site of invalidators) {
-    if (!dispatched) {
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_INVALIDATION_DISPATCHER_MISSING",
-          `operation ${JSON.stringify(site.operation.id)} invalidates cache tags but no cache-invalidation dispatcher is composed into the application`,
-          "Mount defineCacheInvalidationModule() once so recorded purge intents are performed.",
-          {
-            appId,
-            moduleId: site.module.id,
-            operationId: site.operation.id,
-            providerId: cacheInvalidationOutbox.id,
-            path: "invalidates",
-          },
-        ),
-      );
-    }
-    const invalidations = [...(site.operation.invalidates ?? [])].sort((left, right) =>
-      left.tag.localeCompare(right.tag),
-    );
-    for (const invalidation of invalidations) {
-      const tag = invalidation.tag;
-      if (cachedTags.has(tag)) {
-        if (
-          invalidation.scope !== "global" &&
-          !scopedCachedTags.has(`${invalidation.scope}:${tag}`)
-        ) {
-          diagnostics.push(
-            diagnostic(
-              "SHIP_CACHE_TAG_SCOPE_UNMATCHED",
-              `operation ${JSON.stringify(site.operation.id)} invalidates tag ${JSON.stringify(tag)} per ${invalidation.scope} but no ${invalidation.scope}-scoped cached operation declares it`,
-              `Only scope ${invalidation.scope} reads store ${invalidation.scope}-qualified tags; use the plain tag form to purge entries stored under another scope.`,
-              {
-                appId,
-                moduleId: site.module.id,
-                operationId: site.operation.id,
-                path: "invalidates",
-                severity: "warning",
-              },
-            ),
-          );
-        }
-        continue;
-      }
-      diagnostics.push(
-        diagnostic(
-          "SHIP_CACHE_TAG_UNKNOWN",
-          `operation ${JSON.stringify(site.operation.id)} invalidates tag ${JSON.stringify(tag)} that no cached operation declares`,
-          "Tag the read that should be purged, or drop the tag from invalidates.",
-          {
-            appId,
-            moduleId: site.module.id,
-            operationId: site.operation.id,
-            path: `invalidates.${tag}`,
-            severity: "warning",
-          },
-        ),
-      );
-    }
   }
 }
 
@@ -2112,16 +1423,6 @@ function checkOperationStream(
       ),
     );
   }
-  if (operation.cache !== undefined) {
-    diagnostics.push(
-      diagnostic(
-        "SHIP_OPERATION_STREAM_CACHE_FORBIDDEN",
-        `streaming operation ${JSON.stringify(operation.id)} declares a read cache`,
-        "Streams bypass the read cache: frames are never stored or replayed. Remove the cache declaration.",
-        { ...context, path: "cache" },
-      ),
-    );
-  }
 }
 
 function describeSubject(subject: {
@@ -2207,10 +1508,6 @@ function projectGraph(
         operations: Object.freeze(module.operations.map((item) => item.id).sort()),
         providers: Object.freeze(module.providers.map((item) => item.token.id).sort()),
         exports: Object.freeze(module.exports.map((item) => item.id).sort()),
-        channels: Object.freeze(module.channels.map((item) => item.id).sort()),
-        attachments: Object.freeze(module.attachments.map((item) => item.id).sort()),
-        mailers: Object.freeze((module.mailers ?? []).map((item) => item.id).sort()),
-        richText: Object.freeze((module.richText ?? []).map((item) => item.id).sort()),
         ...(moduleExtensions ? { extensions: Object.freeze(moduleExtensions) } : {}),
       }),
     );
@@ -2236,11 +1533,6 @@ function projectGraph(
     providers: Object.freeze(providerNodes),
     outboxes: projectOutboxes(modules),
     ...(diagnostics.length > 0 ? { diagnostics: Object.freeze([...diagnostics]) } : {}),
-    channels: projectChannels(modules),
-    jobs: projectJobs(modules),
-    attachments: projectAttachments(modules),
-    mailers: projectMailers(modules),
-    richText: projectRichText(modules),
     ...(Object.keys(appExtensions).length > 0 ? { extensions: Object.freeze(appExtensions) } : {}),
   });
 }
@@ -2337,88 +1629,6 @@ function applyExtensionGraphProjection(
   }
 }
 
-function projectJobs(modules: readonly AnyModule[]): readonly JobGraphNode[] {
-  const jobs: { module: AnyModule; job: AnyJob }[] = [];
-  const triggers = new Map<string, string[]>();
-  const enqueuedBy = new Map<string, string[]>();
-  for (const module of modules) {
-    for (const operation of module.operations) {
-      if (isJob(operation)) jobs.push({ module, job: operation });
-      const role = describeJobOperation(operation);
-      if (role?.role === "trigger") {
-        triggers.set(role.jobId, [...(triggers.get(role.jobId) ?? []), operation.id]);
-      }
-      for (const token of Object.values(operation.dependencies)) {
-        if (!isJobEnqueueDependencyToken(token)) continue;
-        enqueuedBy.set(token.job.id, [...(enqueuedBy.get(token.job.id) ?? []), operation.id]);
-      }
-    }
-  }
-  return Object.freeze(
-    jobs
-      .sort((left, right) => left.job.id.localeCompare(right.job.id))
-      .map(({ module, job }) =>
-        Object.freeze({
-          id: job.id,
-          moduleId: module.id,
-          trigger: projectTrigger(job.job.trigger),
-          concurrency: Object.freeze({ ...job.job.concurrency }),
-          retry: Object.freeze({
-            attempts: job.job.retry.attempts,
-            backoff: Object.freeze({ ...job.job.retry.backoff }),
-          }),
-          ...(job.job.retention ? { retention: Object.freeze({ ...job.job.retention }) } : {}),
-          transaction: job.job.transaction,
-          effects: Object.freeze(job.effects.map((effect) => effect.id).sort()),
-          enqueues: Object.freeze(
-            Object.values(job.dependencies)
-              .filter(isJobEnqueueDependencyToken)
-              .map((token) => token.job.id)
-              .sort(),
-          ),
-          operations: Object.freeze({
-            triggers: Object.freeze([...new Set(triggers.get(job.id) ?? [])].sort()),
-            enqueuedBy: Object.freeze([...new Set(enqueuedBy.get(job.id) ?? [])].sort()),
-          }),
-        }),
-      ),
-  );
-}
-
-function projectTrigger(trigger: JobTrigger): JobTrigger {
-  if (trigger.kind === "http") {
-    return Object.freeze({
-      kind: "http",
-      access: projectAccess(trigger.access) as OperationAccess,
-    });
-  }
-  return Object.freeze({ ...trigger });
-}
-
-function projectOperationJob(operation: AnyOperation): readonly OperationJobGraphNode[] {
-  const nodes: OperationJobGraphNode[] = [];
-  const role = describeJobOperation(operation);
-  if (role?.role === "management") {
-    nodes.push(Object.freeze({ role: "management", action: role.action }));
-  } else if (role) {
-    nodes.push(Object.freeze({ role: role.role, jobId: role.jobId }));
-  }
-  for (const token of Object.values(operation.dependencies)) {
-    if (!isJobDependencyToken(token)) continue;
-    if (token.role === "enqueue") {
-      nodes.push(Object.freeze({ role: "enqueue", jobId: token.id }));
-    } else if (!(role && (role.role === "cleanup" || role.role === "management"))) {
-      nodes.push(Object.freeze({ role: token.role }));
-    }
-  }
-  return Object.freeze(
-    nodes.sort(
-      (left, right) =>
-        left.role.localeCompare(right.role) || (left.jobId ?? "").localeCompare(right.jobId ?? ""),
-    ),
-  );
-}
-
 function projectOutboxes(modules: readonly AnyModule[]): readonly OutboxGraphNode[] {
   const outboxes = new Map<string, AnyOutbox>();
   const operations = new Map<
@@ -2496,22 +1706,30 @@ function projectOutboxes(modules: readonly AnyModule[]): readonly OutboxGraphNod
 
 function projectOperationOutbox(operation: AnyOperation): readonly OperationOutboxGraphNode[] {
   const role = describeOutboxOperation(operation);
-  const jobRole = describeJobOperation(operation);
   const nodes: OperationOutboxGraphNode[] = [];
+  const sweptOutboxIds = new Set<string>();
   if (role?.role === "dispatcher") {
     nodes.push(Object.freeze({ id: role.outboxId, role: "dispatcher", intents: role.intentIds }));
+  } else if (role?.role === "cleanup-batch") {
+    // A declared cleanup batch sweeps its outboxes through their backend tokens;
+    // it is the outbox's cleanup, not a raw backend consumer.
+    for (const outboxId of role.outboxIds) {
+      sweptOutboxIds.add(outboxId);
+      nodes.push(Object.freeze({ id: outboxId, role: "cleanup" }));
+    }
   } else if (role) {
     nodes.push(Object.freeze({ id: role.outboxId, role: role.role }));
   }
-  // A declared cleanup job sweeps its outboxes through their backend tokens;
-  // it is the outbox's cleanup, not a raw backend consumer.
-  const sweptOutboxIds = new Set(jobRole?.role === "cleanup" ? jobRole.outboxIds : []);
-  for (const outboxId of sweptOutboxIds) {
-    nodes.push(Object.freeze({ id: outboxId, role: "cleanup" }));
-  }
   for (const token of Object.values(operation.dependencies)) {
     if (!isOutboxDependencyToken(token)) continue;
-    if (role && role.outboxId === token.outbox.id && token.role === "backend") continue;
+    if (
+      role &&
+      role.role !== "cleanup-batch" &&
+      role.outboxId === token.outbox.id &&
+      token.role === "backend"
+    ) {
+      continue;
+    }
     if (sweptOutboxIds.has(token.outbox.id) && token.role === "backend") continue;
     nodes.push(Object.freeze({ id: token.outbox.id, role: token.role }));
   }
@@ -2528,7 +1746,6 @@ function projectOperation(
   extensionProjections?: Readonly<Record<string, ExtensionJsonValue>>,
 ): OperationGraphNode {
   const outbox = projectOperationOutbox(operation);
-  const job = projectOperationJob(operation);
   const transport = operation.transport
     ? Object.freeze({
         kind: operation.transport.kind,
@@ -2582,7 +1799,6 @@ function projectOperation(
     ),
     ...(transport ? { transport } : {}),
     ...(outbox.length > 0 ? { outbox } : {}),
-    ...(job.length > 0 ? { job } : {}),
     ...(operation.idempotency
       ? {
           idempotency: Object.freeze({
@@ -2591,52 +1807,7 @@ function projectOperation(
           }),
         }
       : {}),
-    publishes: Object.freeze(operation.publishes.map((channel) => channel.id).sort()),
-    ...(richTextBindingsOf(operation).length > 0
-      ? { richText: richTextBindingsOf(operation) }
-      : {}),
-    ...(operation.publishes.length > 0
-      ? { publicationDelivery: publicationDelivery(operation) }
-      : {}),
-    ...(operation.attachments.length > 0
-      ? {
-          attachments: Object.freeze(
-            operation.attachments.map((attachment) => attachment.id).sort(),
-          ),
-        }
-      : {}),
-    ...(operation.cache ? { cache: projectOperationCache(operation) } : {}),
-    ...(operation.invalidates && operation.invalidates.length > 0
-      ? {
-          invalidates: Object.freeze(operation.invalidates.map((item) => item.tag).sort()),
-          ...(operation.invalidates.some((item) => item.scope !== "global")
-            ? {
-                invalidatesScoped: Object.freeze(
-                  operation.invalidates
-                    .filter((item) => item.scope !== "global")
-                    .map((item) =>
-                      Object.freeze({ tag: item.tag, scope: item.scope as "actor" | "tenant" }),
-                    )
-                    .sort((left, right) => left.tag.localeCompare(right.tag)),
-                ),
-              }
-            : {}),
-        }
-      : {}),
     ...(extensionProjections ? { extensions: Object.freeze(extensionProjections) } : {}),
-  });
-}
-
-function projectOperationCache(operation: AnyOperation): OperationCacheGraphNode {
-  const cache = operation.cache as NonNullable<AnyOperation["cache"]>;
-  const backend = Object.values(operation.dependencies).find(isCacheBackendDependencyToken);
-  return Object.freeze({
-    ttlMs: cache.ttlMs,
-    scope: cache.scope,
-    tags: Object.freeze([...(cache.tags ?? [])].sort()),
-    varies: typeof cache.vary === "function",
-    backendId: backend?.id ?? "",
-    cacheControl: cacheControlHeader(cache, operation.access),
   });
 }
 
@@ -2658,12 +1829,7 @@ function projectProvider(moduleId: string, provider: AnyProvider): ProviderGraph
                 ? { extensionRole: provider.token.extensionRole }
                 : {}),
             }
-          : provider.token.scope === "outbox" ||
-              provider.token.scope === "idempotency" ||
-              provider.token.scope === "cache" ||
-              provider.token.scope === "job" ||
-              provider.token.scope === "attachment" ||
-              provider.token.scope === "rich-text"
+          : provider.token.scope === "outbox" || provider.token.scope === "idempotency"
             ? { scope: provider.token.scope }
             : {}),
   });
@@ -2692,17 +1858,7 @@ function projectDependencies(dependencies: DependencyBindings): readonly Depende
                   ? { scope: "outbox" as const, role: token.role }
                   : token.scope === "idempotency"
                     ? { scope: "idempotency" as const }
-                    : token.scope === "cache"
-                      ? { scope: "cache" as const }
-                      : token.scope === "job"
-                        ? {
-                            scope: "job" as const,
-                            role: token.role,
-                            ...(isJobEnqueueDependencyToken(token) ? { jobId: token.job.id } : {}),
-                          }
-                        : token.scope === "attachment" || token.scope === "rich-text"
-                          ? { scope: token.scope }
-                          : {}),
+                    : {}),
         }),
       )
       .sort(compareBy((item) => item.name)),

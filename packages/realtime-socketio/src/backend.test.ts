@@ -4,7 +4,8 @@ import {
   MeterProvider,
   PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
-import { defineChannel, operationActor } from "@sixthsummit/ship-core";
+import { operationActor } from "@sixthsummit/ship-core";
+import { defineChannel } from "@sixthsummit/ship-realtime";
 import {
   conformanceChannels,
   conformanceTenantScopes,

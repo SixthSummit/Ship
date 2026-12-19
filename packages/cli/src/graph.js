@@ -6,7 +6,7 @@ import { tsImport } from "tsx/esm/api";
 /** @typedef {import("@sixthsummit/ship-core").AnyModule} AnyModule */
 /** @typedef {import("@sixthsummit/ship-core").ApplicationGraph} ApplicationGraph */
 /** @typedef {import("@sixthsummit/ship-core").CompiledApplication<string, readonly AnyModule[]>} LoadedApplication */
-/** @typedef {import("@sixthsummit/ship-core").ModuleGraphNode | import("@sixthsummit/ship-core").OperationGraphNode | import("@sixthsummit/ship-core").ProviderGraphNode | import("@sixthsummit/ship-core").ChannelGraphNode | import("@sixthsummit/ship-core").JobGraphNode | ApplicationGraph} GraphNode */
+/** @typedef {import("@sixthsummit/ship-core").ModuleGraphNode | import("@sixthsummit/ship-core").OperationGraphNode | import("@sixthsummit/ship-core").ProviderGraphNode | Record<string, unknown> | ApplicationGraph} GraphNode */
 /** @typedef {"human" | "json"} GraphOutputFormat */
 /** @typedef {"app" | "module" | "operation" | "provider" | "channel" | "job"} GraphKind */
 /** @typedef {0 | 1 | 2} GraphCliExitCode */
@@ -192,7 +192,7 @@ function projectPermissions(graph, moduleId) {
     if (moduleId && operation.moduleId !== moduleId) continue;
     collect(operation.access, operation.id);
   }
-  for (const job of graph.jobs ?? []) {
+  for (const job of readGraphJobs(graph)) {
     if (moduleId && job.moduleId !== moduleId) continue;
     if (job.trigger?.kind === "http") collect(job.trigger.access, job.id);
   }
@@ -280,9 +280,31 @@ function isApplicationGraph(value) {
     typeof value.appId === "string" &&
     Array.isArray(value.modules) &&
     Array.isArray(value.operations) &&
-    Array.isArray(value.providers) &&
-    Array.isArray(value.channels)
+    Array.isArray(value.providers)
   );
+}
+
+function readGraphChannels(graph) {
+  const ext = graph.extensions?.["ship.realtime"];
+  if (isObject(ext) && Array.isArray(ext.channels)) return ext.channels;
+  return Array.isArray(graph.channels) ? graph.channels : [];
+}
+
+function readGraphJobs(graph) {
+  const ext = graph.extensions?.["ship.jobs"];
+  if (isObject(ext) && Array.isArray(ext.jobs)) return ext.jobs;
+  return Array.isArray(graph.jobs) ? graph.jobs : [];
+}
+
+function readOperationCacheExt(operation) {
+  const ext = operation.extensions?.["ship.cache"];
+  return isObject(ext) ? ext : {};
+}
+
+function readOperationJobsExt(operation) {
+  const ext = operation.extensions?.["ship.jobs"];
+  if (Array.isArray(ext)) return ext;
+  return Array.isArray(operation.job) ? operation.job : undefined;
 }
 
 function assertFormat(format) {
@@ -320,7 +342,12 @@ function findNode(graph, kind, id) {
       { path: "id" },
     );
   }
-  const collection = graph[`${kind}s`];
+  const collection =
+    kind === "channel"
+      ? readGraphChannels(graph)
+      : kind === "job"
+        ? readGraphJobs(graph)
+        : graph[`${kind}s`];
   const node = collection.find((candidate) => candidate.id === id);
   if (!node) throw nodeNotFound(kind, id);
   return node;
@@ -356,12 +383,14 @@ function projectAffected(graph, kind, id) {
  * invalidating write reaches the reads whose entries it purges.
  */
 function affectedByOperation(graph, operation) {
-  const tags = new Set(operation.invalidates ?? []);
+  const opExt = readOperationCacheExt(operation);
+  const tags = new Set(opExt.invalidates ?? operation.invalidates ?? []);
   const operations = [operation];
   if (tags.size > 0) {
     for (const candidate of graph.operations) {
       if (candidate.id === operation.id) continue;
-      if ((candidate.cache?.tags ?? []).some((tag) => tags.has(tag))) operations.push(candidate);
+      const candCache = readOperationCacheExt(candidate).cache ?? candidate.cache;
+      if ((candCache?.tags ?? []).some((tag) => tags.has(tag))) operations.push(candidate);
     }
   }
   return freezeAffected(
@@ -455,13 +484,14 @@ function renderSuccess(result, format) {
   }
   if (result.command === "check") {
     const graph = result.graph;
-    const jobs = graph.jobs ?? [];
+    const channels = readGraphChannels(graph);
+    const jobs = readGraphJobs(graph);
     // Warnings are retained on the compiled application and mirrored onto the
     // graph; render one list whichever the caller supplied.
     const warnings = result.warnings ?? graph.diagnostics ?? [];
     return [
       `OK ${graph.appId}`,
-      `${graph.modules.length} modules · ${graph.operations.length} operations · ${graph.providers.length} providers · ${graph.channels.length} channels · ${jobs.length} jobs`,
+      `${graph.modules.length} modules · ${graph.operations.length} operations · ${graph.providers.length} providers · ${channels.length} channels · ${jobs.length} jobs`,
       ...(warnings.length ? [`warnings: ${warnings.length}`] : []),
       ...(result.emitted ? [`graph: ${result.emitted}`] : []),
       ...warnings.map((item) => {
@@ -551,6 +581,11 @@ function renderInspectedNode(kind, node, permissions) {
         : []),
     ].join("\n");
   }
+  const opCacheExt = readOperationCacheExt(node);
+  const opCache = opCacheExt.cache ?? node.cache;
+  const opInvalidates = opCacheExt.invalidates ?? node.invalidates ?? [];
+  const opInvalidatesScoped = opCacheExt.invalidatesScoped ?? node.invalidatesScoped ?? [];
+  const opJob = readOperationJobsExt(node);
   return [
     `operation ${node.id}`,
     `module: ${node.moduleId}`,
@@ -560,19 +595,17 @@ function renderInspectedNode(kind, node, permissions) {
     `dependencies: ${displayIds(node.dependencies.map((item) => item.providerId))}`,
     `errors: ${displayIds(node.errors.map((item) => item.code))}`,
     `cache: ${
-      node.cache
-        ? `${node.cache.scope} ttl=${node.cache.ttlMs}ms tags=${displayIds(node.cache.tags)}`
-        : "none"
+      opCache ? `${opCache.scope} ttl=${opCache.ttlMs}ms tags=${displayIds(opCache.tags)}` : "none"
     }`,
     `invalidates: ${displayIds(
-      (node.invalidates ?? []).map((tag) => {
-        const scoped = (node.invalidatesScoped ?? []).find((item) => item.tag === tag);
+      opInvalidates.map((tag) => {
+        const scoped = opInvalidatesScoped.find((item) => item.tag === tag);
         return scoped ? `${tag} (${scoped.scope})` : tag;
       }),
     )}`,
-    ...(node.job
+    ...(opJob
       ? [
-          `job: ${node.job.map((item) => `${item.role}${item.jobId ? ` ${item.jobId}` : ""}${item.action ? ` ${item.action}` : ""}`).join(", ")}`,
+          `job: ${opJob.map((item) => `${item.role}${item.jobId ? ` ${item.jobId}` : ""}${item.action ? ` ${item.action}` : ""}`).join(", ")}`,
         ]
       : []),
   ].join("\n");

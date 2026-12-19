@@ -1,5 +1,5 @@
+import { cacheBackendDependency, cacheExtension, cacheOperation } from "@sixthsummit/ship-cache";
 import {
-  cacheBackendDependency,
   defineApp,
   defineModule,
   defineOperation,
@@ -446,7 +446,7 @@ describe("projectOpenApi cache policy", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheToken },
-      cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] },
+      extensions: cacheOperation({ cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] } }),
       handler: () => ({ total: 1 }),
     });
     const app = defineApp({
@@ -460,6 +460,7 @@ describe("projectOpenApi cache policy", () => {
           exports: [],
         }),
       ],
+      extensions: [cacheExtension()],
     });
 
     const document = projectOpenApi(app, { title: "Accounts", version: "1.0.0" });
@@ -489,7 +490,7 @@ describe("projectOpenApi cache policy", () => {
       access: permission("accounts:read"),
       transaction: "none",
       dependencies: { cache: cacheToken },
-      cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] },
+      extensions: cacheOperation({ cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] } }),
       handler: () => ({ total: 1 }),
     });
     const app = defineApp({
@@ -503,6 +504,7 @@ describe("projectOpenApi cache policy", () => {
           exports: [],
         }),
       ],
+      extensions: [cacheExtension()],
     });
 
     const document = projectOpenApi(app, { title: "Accounts", version: "1.0.0" });

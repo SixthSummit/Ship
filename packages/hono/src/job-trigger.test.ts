@@ -1,14 +1,18 @@
 import {
   createExecutor,
   defineApp,
-  defineJob,
   defineModule,
   humanActor,
-  type JobBackend,
-  jobBackendDependency,
   permission,
   valueProvider,
 } from "@sixthsummit/ship-core";
+import {
+  defineJob,
+  type JobBackend,
+  jobBackendDependency,
+  jobsExtension,
+  readJobGraph,
+} from "@sixthsummit/ship-jobs";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createHonoAdapter } from "./adapter.js";
@@ -74,6 +78,7 @@ function application(backend: JobBackend, trigger = httpJobTrigger(digest)) {
         exports: [],
       }),
     ],
+    extensions: [jobsExtension()],
   });
 }
 
@@ -87,7 +92,7 @@ describe("httpJobTrigger", () => {
 
     const { backend, enqueue } = fakeBackend();
     const app = application(backend, trigger);
-    expect(app.graph.jobs[0]?.operations.triggers).toEqual(["reports.digest.trigger"]);
+    expect(readJobGraph(app.graph)[0]?.operations.triggers).toEqual(["reports.digest.trigger"]);
 
     const result = await createExecutor(app).run(
       "reports.digest.trigger",

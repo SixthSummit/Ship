@@ -1,22 +1,19 @@
 import { createHash } from "node:crypto";
 import type {
   AccessGraphNode,
-  AnyChannel,
   AnyModule,
   AnyOperation,
-  AttachmentGraphNode,
   CompiledApplication,
   OperationGraphNode,
-  RichTextGraphNode,
 } from "@sixthsummit/ship-core";
 import type {
   ClientContract,
   ClientContractAttachment,
+  ClientContractCache,
   ClientContractChannel,
   ClientContractMailer,
   ClientContractOperation,
   ClientContractRichText,
-  ClientContractRichTextAttr,
   ClientContractStreamResponse,
   ClientContractSuccess,
   JsonValue,
@@ -60,6 +57,42 @@ export interface ProjectContractOptions {
   readonly extensions?: Readonly<Record<string, unknown>>;
 }
 
+const LIFTED_APP_EXTENSIONS = new Set([
+  "ship.realtime",
+  "ship.storage",
+  "ship.mail",
+  "ship.rich-text",
+]);
+const LIFTED_OPERATION_EXTENSIONS = new Set([
+  "ship.realtime",
+  "ship.storage",
+  "ship.rich-text",
+  "ship.cache",
+]);
+
+function readRecordField(container: unknown, key: string): Record<string, unknown> | undefined {
+  if (!isPlainRecord(container)) return undefined;
+  const value = container[key];
+  return isPlainRecord(value) ? value : undefined;
+}
+
+function readStringArrayField(container: unknown, key: string): readonly string[] | undefined {
+  if (!isPlainRecord(container)) return undefined;
+  const value = container[key];
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+    ? (value as readonly string[])
+    : undefined;
+}
+
+function omitKeys(
+  record: Readonly<Record<string, JsonValue>> | undefined,
+  keys: ReadonlySet<string>,
+): Readonly<Record<string, JsonValue>> | undefined {
+  if (!record) return undefined;
+  const kept = Object.entries(record).filter(([key]) => !keys.has(key));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}
+
 export function projectClientContract<
   const TApp extends CompiledApplication<string, readonly AnyModule[]>,
 >(application: TApp, options: ProjectContractOptions = {}): ClientContract {
@@ -75,24 +108,21 @@ export function projectClientContract<
       const operation = Reflect.get(application.operationById, node.id) as AnyOperation;
       return projectOperation(operation, node, operationExtensionsById.get(node.id));
     });
-  const channels = Object.fromEntries(
-    application.modules
-      .flatMap((module) => module.channels)
-      .sort((left, right) => left.id.localeCompare(right.id))
-      .map((channel) => [channel.id, projectChannel(channel)]),
-  );
-  const attachments = Object.fromEntries(
-    application.graph.attachments.map((node) => [node.id, projectAttachment(node)]),
-  );
-  const mailers: Record<string, ClientContractMailer> = Object.fromEntries(
-    application.graph.mailers.map((mailer) => [
-      mailer.id,
-      Object.freeze({ messages: Object.freeze([...mailer.messages]) }),
-    ]),
-  );
-  const richText: Record<string, ClientContractRichText> = Object.fromEntries(
-    (application.graph.richText ?? []).map((node) => [node.id, projectRichText(node)]),
-  );
+  const channels =
+    (readRecordField(appExtensions["ship.realtime"], "channels") as
+      | Record<string, ClientContractChannel>
+      | undefined) ?? {};
+  const attachments =
+    (readRecordField(appExtensions["ship.storage"], "attachments") as
+      | Record<string, ClientContractAttachment>
+      | undefined) ?? {};
+  const mailers = readRecordField(appExtensions["ship.mail"], "mailers") as
+    | Record<string, ClientContractMailer>
+    | undefined;
+  const richText = readRecordField(appExtensions["ship.rich-text"], "richText") as
+    | Record<string, ClientContractRichText>
+    | undefined;
+  const remainingAppExtensions = omitKeys(appExtensions, LIFTED_APP_EXTENSIONS);
   // The contract carries no digest of itself: a stored hash changes whenever
   // any operation changes, so two branches editing different operations
   // always conflicted on that one line. `fingerprintClientContract` computes
@@ -104,9 +134,9 @@ export function projectClientContract<
       operations,
       channels,
       attachments,
-      ...(Object.keys(mailers).length > 0 ? { mailers } : {}),
-      ...(Object.keys(richText).length > 0 ? { richText } : {}),
-      ...(Object.keys(appExtensions).length > 0 ? { extensions: appExtensions } : {}),
+      ...(mailers && Object.keys(mailers).length > 0 ? { mailers } : {}),
+      ...(richText && Object.keys(richText).length > 0 ? { richText } : {}),
+      ...(remainingAppExtensions ? { extensions: remainingAppExtensions } : {}),
     }),
   ) as unknown as ClientContract;
 }
@@ -331,6 +361,14 @@ function projectOperation(
     .sort((left, right) => left.code.localeCompare(right.code));
 
   const streamDeclaration = operation.transport?.response;
+  const cacheExt = extensionProjections?.["ship.cache"];
+  const cache = readRecordField(cacheExt, "cache") as ClientContractCache | undefined;
+  const invalidates = readStringArrayField(cacheExt, "invalidates");
+  const publishes =
+    readStringArrayField(extensionProjections?.["ship.realtime"], "publishes") ?? [];
+  const attachments = readStringArrayField(extensionProjections?.["ship.storage"], "attachments");
+  const richText = readStringArrayField(extensionProjections?.["ship.rich-text"], "richText");
+  const remainingOpExtensions = omitKeys(extensionProjections, LIFTED_OPERATION_EXTENSIONS);
   return deepFreeze({
     id: operation.id,
     input,
@@ -340,20 +378,11 @@ function projectOperation(
     // `node.transaction` stays out: executor policy that no client acts on,
     // and copying it made server-only changes regenerate the client contract.
     ...(operation.idempotency ? { idempotency: { windowMs: operation.idempotency.windowMs } } : {}),
-    ...(node.cache
-      ? {
-          cache: {
-            ttlMs: node.cache.ttlMs,
-            scope: node.cache.scope,
-            tags: [...node.cache.tags],
-            cacheControl: node.cache.cacheControl,
-          },
-        }
-      : {}),
-    ...(node.invalidates ? { invalidates: [...node.invalidates] } : {}),
-    publishes: operation.publishes.map((channel) => channel.id).sort(),
-    ...(node.attachments ? { attachments: [...node.attachments] } : {}),
-    ...(node.richText ? { richText: [...node.richText] } : {}),
+    ...(cache ? { cache } : {}),
+    ...(invalidates ? { invalidates: [...invalidates] } : {}),
+    publishes: [...publishes],
+    ...(attachments ? { attachments: [...attachments] } : {}),
+    ...(richText ? { richText: [...richText] } : {}),
     ...(operation.transport
       ? {
           transport: {
@@ -366,7 +395,7 @@ function projectOperation(
     ...(streamDeclaration?.mode === "stream"
       ? { response: projectStreamResponse(operation, streamDeclaration, success) }
       : {}),
-    ...(extensionProjections ? { extensions: extensionProjections } : {}),
+    ...(remainingOpExtensions ? { extensions: remainingOpExtensions } : {}),
   }) as unknown as ClientContractOperation;
 }
 
@@ -407,79 +436,6 @@ export function isWebhookTransport(
     metadata !== null &&
     typeof Reflect.get(metadata, "webhook") === "object" &&
     Reflect.get(metadata, "webhook") !== null
-  );
-}
-
-function projectChannel(channel: AnyChannel): ClientContractChannel {
-  return deepFreeze({
-    scope: channel.scope,
-    payload: projectContractSchema(channel.payload, {
-      channelId: channel.id,
-      path: "payload",
-      io: "output",
-    }),
-    presence: channel.presence,
-  });
-}
-
-/** The upload policy only: never the provider, the key layout or the ledger binding. */
-function projectAttachment(node: AttachmentGraphNode): ClientContractAttachment {
-  return deepFreeze({
-    cardinality: node.cardinality,
-    contentTypes: [...node.contentTypes],
-    maxBytes: node.maxBytes,
-    visibility: node.visibility,
-    maxCount: node.maxCount,
-    variants: [...node.variants],
-  });
-}
-
-/** The structural specs only: what the editor needs to agree with the server, never a renderer or validator. */
-function projectRichText(node: RichTextGraphNode): ClientContractRichText {
-  return deepFreeze({
-    schemaVersion: node.schemaVersion,
-    ...(node.attachmentId ? { attachment: node.attachmentId } : {}),
-    maxBytes: node.maxBytes,
-    maxDepth: node.maxDepth,
-    extensions: node.extensions.map((extension) => ({
-      name: extension.name,
-      nodes: Object.fromEntries(
-        Object.entries(extension.nodes).map(([name, spec]) => [
-          name,
-          {
-            group: spec.group,
-            ...(spec.content !== undefined ? { content: spec.content } : {}),
-            ...(spec.atom !== undefined ? { atom: spec.atom } : {}),
-            ...(spec.marks !== undefined ? { marks: spec.marks } : {}),
-            ...(spec.attrs !== undefined ? { attrs: projectAttrs(spec.attrs) } : {}),
-          },
-        ]),
-      ),
-      marks: Object.fromEntries(
-        Object.entries(extension.marks).map(([name, spec]) => [
-          name,
-          { ...(spec.attrs !== undefined ? { attrs: projectAttrs(spec.attrs) } : {}) },
-        ]),
-      ),
-    })),
-  });
-}
-
-function projectAttrs(
-  attrs: Readonly<Record<string, ClientContractRichTextAttr>>,
-): Readonly<Record<string, ClientContractRichTextAttr>> {
-  return Object.fromEntries(
-    Object.entries(attrs).map(([name, spec]) => [
-      name,
-      {
-        type: spec.type,
-        ...(spec.required !== undefined ? { required: spec.required } : {}),
-        ...(spec.nullable !== undefined ? { nullable: spec.nullable } : {}),
-        ...(spec.default !== undefined ? { default: spec.default } : {}),
-        ...(spec.enum !== undefined ? { enum: [...spec.enum] } : {}),
-        ...(spec.maxLength !== undefined ? { maxLength: spec.maxLength } : {}),
-      },
-    ]),
   );
 }
 

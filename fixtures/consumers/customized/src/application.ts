@@ -8,56 +8,76 @@ import {
   createRequestClientRegistry,
 } from "@sixthsummit/ship-auth-credentials";
 import { credentialAuthConsoleExtension } from "@sixthsummit/ship-auth-credentials/console";
+import {
+  type CacheBackend,
+  cacheBackendDependency,
+  cacheExtension,
+  cacheOperation,
+  defineCacheInvalidationModule,
+  withCache,
+} from "@sixthsummit/ship-cache";
 import { defineConsoleModule } from "@sixthsummit/ship-console";
 import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
-  type AttachmentLedger,
-  type CacheBackend,
-  cacheBackendDependency,
   createTenantScopeAuthority,
   defineApp,
-  defineCacheInvalidationModule,
-  defineJobCleanup,
-  defineJobManagement,
   defineModule,
   defineOperation,
   defineOutboxDispatcher,
-  defineRealtimePublicationModule,
   type IdempotencyStore,
   idempotencyStoreDependency,
-  type JobBackend,
-  jobBackendDependency,
-  type LockProvider,
-  lockProviderDependency,
-  type MailInterceptor,
-  type MailLedger,
-  type MailProvider,
-  mailLedgerDependency,
-  mailProviderDependency,
   type OutboxBackend,
   operationError,
   operationFailure,
   outboxDependency,
   permission,
-  REALTIME_PUBLICATION_MODULE_ID,
-  type RealtimePublishBackend,
-  STORAGE_MODULE_ID,
-  type StorageAdapter,
   TenantCapabilityError,
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
-  type WebhookEventStore,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
-import { defineMailDelivery, defineMailPreview } from "@sixthsummit/ship-mail";
-import { richTextProvider } from "@sixthsummit/ship-rich-text";
 import {
+  defineJobCleanup,
+  defineJobManagement,
+  type JobBackend,
+  jobBackendDependency,
+  jobsExtension,
+  type LockProvider,
+  lockProviderDependency,
+} from "@sixthsummit/ship-jobs";
+import {
+  defineMailDelivery,
+  defineMailPreview,
+  type MailInterceptor,
+  type MailLedger,
+  type MailProvider,
+  mailExtension,
+  mailLedgerDependency,
+  mailProviderDependency,
+  moduleMailers,
+} from "@sixthsummit/ship-mail";
+import {
+  defineRealtimePublicationModule,
+  moduleChannels,
+  operationPublishes,
+  REALTIME_PUBLICATION_MODULE_ID,
+  type RealtimePublishBackend,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
+import { moduleRichText, richTextExtension, richTextProvider } from "@sixthsummit/ship-rich-text";
+import {
+  type AttachmentLedger,
   createPassthroughImageProcessor,
   defineStorageModule,
   type ImageProcessor,
+  moduleAttachments,
+  STORAGE_MODULE_ID,
+  type StorageAdapter,
+  storageExtension,
 } from "@sixthsummit/ship-storage";
 import { storageHttpTransports } from "@sixthsummit/ship-storage/hono";
+import { type WebhookEventStore, webhooksExtension } from "@sixthsummit/ship-webhooks";
 import { z } from "zod";
 import { defineProjectPhotoOperations, projectPhoto } from "./attachments.js";
 import {
@@ -428,36 +448,40 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     deadLetter: true,
     clock,
   });
-  const summary = defineOperation({
-    id: "portfolio.summary",
-    transport: http.get("/tenants/:tenantId/portfolio"),
-    input: { params: tenantParamsSchema, query: summaryQuerySchema },
-    output: { 200: summarySchema },
-    successStatus: 200,
-    errors: [tenantAccessDenied],
-    access: permission("portfolio:read"),
-    transaction: "read",
-    dependencies: { tx: portfolioUnitOfWork, cache: portfolioCache },
+  const summary = withCache(
+    defineOperation({
+      id: "portfolio.summary",
+      transport: http.get("/tenants/:tenantId/portfolio"),
+      input: { params: tenantParamsSchema, query: summaryQuerySchema },
+      output: { 200: summarySchema },
+      successStatus: 200,
+      errors: [tenantAccessDenied],
+      access: permission("portfolio:read"),
+      transaction: "read",
+      dependencies: { tx: portfolioUnitOfWork, cache: portfolioCache },
+      handler: async ({ input, services, context }) => {
+        const scope = await authorizeTenant(input.params.tenantId, context);
+        const rows = await services.tx.portfolio.forTenant(scope).summarize(input.query);
+        return {
+          projects: rows.map((row) => ({
+            ...row,
+            latestActivity: row.latestActivity.toISOString(),
+          })),
+        };
+      },
+    }),
     // Keyed by the authentic tenant scope, so one tenant can never observe
     // another's summary, and by the query that shaped it.
-    cache: {
-      ttlMs: 30_000,
-      scope: "tenant",
-      tags: [PORTFOLIO_SUMMARY_TAG],
-      tenant: ({ input, context }) => authorizeTenant(input.params.tenantId, context),
-      vary: (input) => [`states:${[...input.query.states].sort().join(",")}`],
+    {
+      cache: {
+        ttlMs: 30_000,
+        scope: "tenant",
+        tags: [PORTFOLIO_SUMMARY_TAG],
+        tenant: ({ input, context }) => authorizeTenant(input.params.tenantId, context),
+        vary: (input) => [`states:${[...input.query.states].sort().join(",")}`],
+      },
     },
-    handler: async ({ input, services, context }) => {
-      const scope = await authorizeTenant(input.params.tenantId, context);
-      const rows = await services.tx.portfolio.forTenant(scope).summarize(input.query);
-      return {
-        projects: rows.map((row) => ({
-          ...row,
-          latestActivity: row.latestActivity.toISOString(),
-        })),
-      };
-    },
-  });
+  );
   const notify = defineOperation({
     id: "reports.notify",
     transport: http.post("/tenants/:tenantId/report-notifications"),
@@ -469,7 +493,7 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     transaction: "none",
     dependencies: { notifier: reportNotifier, delivered: notificationDelivered.publication },
     effects: [reportNotifier],
-    publishes: [notificationDelivered],
+    extensions: { ...operationPublishes([notificationDelivered]) },
     handler: async ({ input, services, context }) => {
       const scope = await authorizeTenant(input.params.tenantId, context);
       await services.notifier.send({
@@ -506,10 +530,12 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     },
     // Recording a request changes what the cached summary would return, so the
     // write commits a purge intent for the tag in the same transaction.
-    invalidates: [PORTFOLIO_SUMMARY_TAG],
     // A write operation publishes through the realtime publication outbox: the
     // event commits with the request row and is delivered after commit.
-    publishes: [reportRequested],
+    extensions: {
+      ...cacheOperation({ invalidates: [PORTFOLIO_SUMMARY_TAG] }),
+      ...operationPublishes([reportRequested]),
+    },
     idempotency: {
       key: (input) => `${input.params.tenantId}:${input.body.requestKey}`,
       windowMs: 24 * 60 * 60 * 1000,
@@ -716,9 +742,11 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
       jobBackendDependency(),
       lockProviderDependency(),
     ],
-    channels: [projectActivity],
-    attachments: [projectPhoto, documentImage],
-    richText: [documentBody],
+    extensions: {
+      ...moduleChannels([projectActivity]),
+      ...moduleAttachments([projectPhoto, documentImage]),
+      ...moduleRichText([documentBody]),
+    },
   });
   const reportsModule = defineModule({
     id: "reports",
@@ -738,8 +766,10 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     ],
     imports: ["portfolio", "ship-cache", REALTIME_PUBLICATION_MODULE_ID],
     exports: [idempotencyStore, reportsOutbox.writer],
-    channels: [notificationDelivered, reportRequested],
-    mailers: [reportsMailer],
+    extensions: {
+      ...moduleChannels([notificationDelivered, reportRequested]),
+      ...moduleMailers([reportsMailer]),
+    },
   });
   const mailModule = defineModule({
     id: "mail",
@@ -815,7 +845,15 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
       mailModule,
       credentialAuth,
     ],
-    runtime: { workers: { mode: "api" } },
+    extensions: [
+      cacheExtension(),
+      jobsExtension({ workers: { mode: "api" } }),
+      realtimeExtension(),
+      webhooksExtension(),
+      storageExtension(),
+      mailExtension(),
+      richTextExtension(),
+    ],
   });
 }
 

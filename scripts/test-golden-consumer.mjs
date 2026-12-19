@@ -20,6 +20,9 @@ import { assertConsumerPinShape, assertSingleCopies } from "./installed-copies.m
 
 const PACKAGE_DIRECTORIES = new Map([
   ["@sixthsummit/ship-core", "kernel"],
+  ["@sixthsummit/ship-cache", "cache"],
+  ["@sixthsummit/ship-jobs", "jobs"],
+  ["@sixthsummit/ship-realtime", "realtime"],
   ["@sixthsummit/ship-hono", "hono"],
   ["@sixthsummit/ship-drizzle", "drizzle"],
   ["@sixthsummit/ship-contract", "contract"],

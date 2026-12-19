@@ -8,7 +8,7 @@ import type {
   AttachmentObject,
   AttachmentPurge,
   AttachmentVariantObject,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-storage";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { bigint, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";

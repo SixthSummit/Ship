@@ -11,9 +11,9 @@ import {
   type ActorResolver,
   defineActorResolver,
   operationActor,
-  WEBHOOK_REPLAY_PERMISSION,
 } from "@sixthsummit/ship-core";
 import { defineHonoCredentialAdapter, type HonoCredentialAdapter } from "@sixthsummit/ship-hono";
+import { WEBHOOK_REPLAY_PERMISSION } from "@sixthsummit/ship-webhooks";
 import {
   type CredentialRole,
   credentialAuthPolicies,

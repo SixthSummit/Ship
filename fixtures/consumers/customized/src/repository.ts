@@ -1,16 +1,7 @@
 import type { CredentialStore } from "@sixthsummit/ship-auth-credentials";
 import { createDrizzleCredentialStore } from "@sixthsummit/ship-auth-credentials/drizzle";
-import type {
-  AttachmentLedger,
-  IdempotencyStore,
-  JobBackend,
-  MailLedger,
-  OutboxBackend,
-  RichTextDocument,
-  UnitOfWork,
-  WebhookEventStore,
-} from "@sixthsummit/ship-core";
-import { cacheInvalidationOutbox, defineRealtimePublicationOutbox } from "@sixthsummit/ship-core";
+import { cacheInvalidationOutbox } from "@sixthsummit/ship-cache";
+import type { IdempotencyStore, OutboxBackend, UnitOfWork } from "@sixthsummit/ship-core";
 import {
   createDrizzleAttachmentLedger,
   createDrizzleIdempotencyStore,
@@ -24,7 +15,12 @@ import {
   type TenantRepositoryFactory,
   tenantPredicate,
 } from "@sixthsummit/ship-drizzle";
-import { defineStoragePurgeOutbox } from "@sixthsummit/ship-storage";
+import type { JobBackend, LockProvider } from "@sixthsummit/ship-jobs";
+import type { MailLedger } from "@sixthsummit/ship-mail";
+import { defineRealtimePublicationOutbox } from "@sixthsummit/ship-realtime";
+import type { RichTextDocument } from "@sixthsummit/ship-rich-text";
+import { type AttachmentLedger, defineStoragePurgeOutbox } from "@sixthsummit/ship-storage";
+import type { WebhookEventStore } from "@sixthsummit/ship-webhooks";
 // This file is the consumer-owned data-access boundary; raw operators do not escape it.
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
@@ -155,7 +151,7 @@ export function createWebhookEventStore(
 export function createJobBackend(
   database: NodePgDatabase<typeof portfolioSchema>,
   options: { readonly pollIntervalMs?: number; readonly clock?: () => Date } = {},
-): JobBackend & { readonly lockProvider: import("@sixthsummit/ship-core").LockProvider } {
+): JobBackend & { readonly lockProvider: LockProvider } {
   return createDrizzleJobBackend({
     database,
     table: jobRuns,

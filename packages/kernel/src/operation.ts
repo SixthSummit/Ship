@@ -6,10 +6,6 @@ import type {
   ProviderOperationActor,
   SystemOperationActor,
 } from "./actor.js";
-import type { AnyAttachment } from "./attachment.js";
-import { isAttachment } from "./attachment.js";
-import type { CacheInvalidation, CacheInvalidationDeclaration, OperationCache } from "./cache.js";
-import { isCacheInvalidationList, isOperationCache, normalizeCacheInvalidations } from "./cache.js";
 import type {
   DependencyBindings,
   EffectDependencyToken,
@@ -22,8 +18,6 @@ import type { OperationIdempotency } from "./idempotency.js";
 import { isOperationIdempotency } from "./idempotency.js";
 import type { OperationErrorDefinition } from "./operation-error.js";
 import { isOperationErrorDefinition } from "./operation-error.js";
-import type { AnyChannel } from "./realtime.js";
-import { isChannel, isChannelPublicationToken } from "./realtime.js";
 import type { InferSchemaInput, InferSchemaOutput, RuntimeSchema } from "./schema.js";
 import { isRuntimeSchema } from "./schema.js";
 
@@ -385,30 +379,6 @@ export interface OperationDefinition<
    * is released when the handler fails.
    */
   readonly idempotency?: OperationIdempotency<InferOperationInput<TInput>>;
-  /** Realtime channels this operation publishes to through bound channel.publication tokens. */
-  readonly publishes?: readonly AnyChannel[];
-  /**
-   * Executor-enforced read caching. Only `transaction: "none"` or `"read"`
-   * operations may declare it; the key is framework-derived and scoped so one
-   * actor or tenant can never observe another's entry. A streaming transport
-   * response bypasses the read cache: frames are never stored or replayed.
-   */
-  readonly cache?: OperationCache<InferOperationInput<TInput>>;
-  /**
-   * Cache tags this write operation invalidates. The executor records one
-   * durable purge intent per tag inside the write transaction; the mounted
-   * cache-invalidation dispatcher performs the purge afterwards. A plain tag
-   * purges every tenant's entries; `{ tag, scope: "tenant", tenant }` purges
-   * only the entries a tenant-scoped read stored for the derived tenant.
-   */
-  readonly invalidates?: readonly CacheInvalidationDeclaration<InferOperationInput<TInput>>[];
-  /**
-   * Managed attachments this operation attaches, detaches, lists or resolves
-   * through bound `attachment.binding` tokens. The executor hands the handler
-   * a capability scoped to the running transaction; `attach` and `detach`
-   * require `transaction: "write"` so the purge intent commits with the record.
-   */
-  readonly attachments?: readonly AnyAttachment[];
   /** Declarations owned by registered kernel extensions, keyed by extension id. */
   readonly extensions?: TExtensions;
   readonly handler: OperationHandler<
@@ -433,28 +403,21 @@ export interface Operation<
   TEffects extends readonly EffectDependencyToken[],
   TTransport extends OperationTransport | undefined = undefined,
   TExtensions extends ExtensionDeclarations = ExtensionDeclarations,
-> extends Omit<
-    OperationDefinition<
-      TId,
-      TInput,
-      TOutput,
-      TDependencies,
-      TErrors,
-      TAccess,
-      TTransaction,
-      TSuccessStatus,
-      TEffects,
-      TTransport,
-      TExtensions
-    >,
-    "invalidates"
+> extends OperationDefinition<
+    TId,
+    TInput,
+    TOutput,
+    TDependencies,
+    TErrors,
+    TAccess,
+    TTransaction,
+    TSuccessStatus,
+    TEffects,
+    TTransport,
+    TExtensions
   > {
   readonly kind: "ship.operation";
   readonly effects: TEffects;
-  readonly publishes: readonly AnyChannel[];
-  readonly attachments: readonly AnyAttachment[];
-  /** Declared `invalidates` entries in their compiled `{ tag, scope, tenant? }` form. */
-  readonly invalidates?: readonly CacheInvalidation<InferOperationInput<TInput>>[];
 }
 
 /** Runtime shape accepted by modules without erasing each operation's inferred public type. */
@@ -471,10 +434,6 @@ export interface AnyOperation {
   readonly effects: readonly EffectDependencyToken[];
   readonly transport?: OperationTransport;
   readonly idempotency?: OperationIdempotency<never>;
-  readonly cache?: OperationCache<never>;
-  readonly invalidates?: readonly CacheInvalidation<never>[];
-  readonly publishes: readonly AnyChannel[];
-  readonly attachments: readonly AnyAttachment[];
   readonly extensions?: ExtensionDeclarations;
   readonly handler: (...arguments_: never[]) => unknown;
 }
@@ -495,14 +454,9 @@ export type OperationDefinitionDiagnosticCode =
   | "SHIP_OPERATION_EFFECT_DUPLICATE"
   | "SHIP_OPERATION_TRANSPORT_INVALID"
   | "SHIP_OPERATION_IDEMPOTENCY_INVALID"
-  | "SHIP_OPERATION_CACHE_INVALID"
-  | "SHIP_OPERATION_INVALIDATES_INVALID"
-  | "SHIP_OPERATION_PUBLISH_INVALID"
-  | "SHIP_OPERATION_PUBLISH_DUPLICATE"
-  | "SHIP_OPERATION_ATTACHMENT_INVALID"
-  | "SHIP_OPERATION_ATTACHMENT_DUPLICATE"
   | "SHIP_OPERATION_EXTENSION_INVALID"
-  | "SHIP_OPERATION_HANDLER_INVALID";
+  | "SHIP_OPERATION_HANDLER_INVALID"
+  | (string & {});
 
 export class InvalidOperationDefinitionError extends Error {
   readonly code: OperationDefinitionDiagnosticCode;
@@ -563,9 +517,8 @@ export function defineOperation<
 > {
   assertOperationDefinition(definition);
 
-  const { invalidates: declaredInvalidates, ...declaration } = definition;
   return Object.freeze({
-    ...declaration,
+    ...definition,
     kind: "ship.operation" as const,
     input: Object.freeze({ ...definition.input }),
     output: Object.freeze({ ...definition.output }),
@@ -582,22 +535,6 @@ export function defineOperation<
           }),
         }
       : {}),
-    ...(definition.cache
-      ? {
-          cache: Object.freeze({
-            ttlMs: definition.cache.ttlMs,
-            scope: definition.cache.scope,
-            ...(definition.cache.vary ? { vary: definition.cache.vary } : {}),
-            ...(definition.cache.tags ? { tags: Object.freeze([...definition.cache.tags]) } : {}),
-            ...(definition.cache.tenant ? { tenant: definition.cache.tenant } : {}),
-          }),
-        }
-      : {}),
-    ...(declaredInvalidates
-      ? { invalidates: normalizeCacheInvalidations(declaredInvalidates) }
-      : {}),
-    publishes: Object.freeze([...(definition.publishes ?? [])]),
-    attachments: Object.freeze([...(definition.attachments ?? [])]),
     ...(definition.extensions
       ? { extensions: freezeExtensionDeclarations(definition.extensions) as unknown as TExtensions }
       : {}),
@@ -703,8 +640,6 @@ function assertOperationDefinition(
 
   assertDependencies(Reflect.get(definition, "dependencies"), operationId);
   assertEffects(Reflect.get(definition, "effects"), operationId);
-  assertPublishes(Reflect.get(definition, "publishes"), operationId);
-  assertAttachments(Reflect.get(definition, "attachments"), operationId);
 
   if (
     transport !== undefined &&
@@ -750,26 +685,6 @@ function assertOperationDefinition(
       "idempotency must declare key(input), a positive integer windowMs, and an idempotencyStoreDependency() token",
       operationId,
       "idempotency",
-    );
-  }
-
-  const cache = Reflect.get(definition, "cache");
-  if (cache !== undefined && !isOperationCache(cache)) {
-    fail(
-      "SHIP_OPERATION_CACHE_INVALID",
-      "cache must declare a positive integer ttlMs, a scope of actor/tenant/public, optional vary(input) and unique lowercase tags, and tenant(arguments) exactly when the scope is tenant",
-      operationId,
-      "cache",
-    );
-  }
-
-  const invalidates = Reflect.get(definition, "invalidates");
-  if (invalidates !== undefined && !isCacheInvalidationList(invalidates)) {
-    fail(
-      "SHIP_OPERATION_INVALIDATES_INVALID",
-      'invalidates must be a non-empty array of unique lowercase cache tags, each a string or { tag, scope: "tenant", tenant(arguments) }',
-      operationId,
-      "invalidates",
     );
   }
 
@@ -935,14 +850,6 @@ function assertEffects(
   }
   const ids = new Set<string>();
   for (const effect of value) {
-    if (isChannelPublicationToken(effect)) {
-      fail(
-        "SHIP_OPERATION_EFFECT_INVALID",
-        `channel publication ${JSON.stringify(effect.id)} must be declared in publishes, not effects`,
-        operationId,
-        "effects",
-      );
-    }
     if (ids.has(effect.id)) {
       fail(
         "SHIP_OPERATION_EFFECT_DUPLICATE",
@@ -952,60 +859,6 @@ function assertEffects(
       );
     }
     ids.add(effect.id);
-  }
-}
-
-function assertPublishes(
-  value: unknown,
-  operationId: string,
-): asserts value is readonly AnyChannel[] | undefined {
-  if (value === undefined) return;
-  if (!Array.isArray(value) || !value.every((channel) => isChannel(channel))) {
-    fail(
-      "SHIP_OPERATION_PUBLISH_INVALID",
-      "publishes must contain only defineChannel() results",
-      operationId,
-      "publishes",
-    );
-  }
-  const ids = new Set<string>();
-  for (const channel of value) {
-    if (ids.has(channel.id)) {
-      fail(
-        "SHIP_OPERATION_PUBLISH_DUPLICATE",
-        `duplicate operation publication ${JSON.stringify(channel.id)}`,
-        operationId,
-        "publishes",
-      );
-    }
-    ids.add(channel.id);
-  }
-}
-
-function assertAttachments(
-  value: unknown,
-  operationId: string,
-): asserts value is readonly AnyAttachment[] | undefined {
-  if (value === undefined) return;
-  if (!Array.isArray(value) || !value.every((attachment) => isAttachment(attachment))) {
-    fail(
-      "SHIP_OPERATION_ATTACHMENT_INVALID",
-      "attachments must contain only defineAttachment() results",
-      operationId,
-      "attachments",
-    );
-  }
-  const ids = new Set<string>();
-  for (const attachment of value) {
-    if (ids.has(attachment.id)) {
-      fail(
-        "SHIP_OPERATION_ATTACHMENT_DUPLICATE",
-        `duplicate operation attachment ${JSON.stringify(attachment.id)}`,
-        operationId,
-        "attachments",
-      );
-    }
-    ids.add(attachment.id);
   }
 }
 

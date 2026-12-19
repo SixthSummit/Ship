@@ -3,7 +3,7 @@ import type {
   RichTextHtmlContext,
   RichTextMark,
   RichTextNode,
-} from "@sixthsummit/ship-core";
+} from "./rich-text.js";
 import {
   type CompiledMark,
   type CompiledRichTextSchema,

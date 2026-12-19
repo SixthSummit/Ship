@@ -2,16 +2,12 @@ import {
   createInMemoryCredentialStore,
   createRequestClientRegistry,
 } from "@sixthsummit/ship-auth-credentials";
-import {
-  cacheInvalidationOutbox,
-  defineRealtimePublicationOutbox,
-  startJobRuntime,
-  type TenantScope,
-  type UnitOfWork,
-  webhookSecret,
-} from "@sixthsummit/ship-core";
+import { cacheInvalidationOutbox } from "@sixthsummit/ship-cache";
+import type { TenantScope, UnitOfWork } from "@sixthsummit/ship-core";
 import { createHonoAdapter } from "@sixthsummit/ship-hono";
+import { startJobRuntime } from "@sixthsummit/ship-jobs";
 import { createInMemoryMailLedger, logMailProvider } from "@sixthsummit/ship-mail";
+import { defineRealtimePublicationOutbox } from "@sixthsummit/ship-realtime";
 import { defineStoragePurgeOutbox } from "@sixthsummit/ship-storage";
 import {
   createInMemoryAttachmentLedger,
@@ -24,6 +20,7 @@ import {
   createInMemoryWebhookEventStore,
 } from "@sixthsummit/ship-testing";
 import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
+import { webhookSecret } from "@sixthsummit/ship-webhooks";
 import { describe, expect, it } from "vitest";
 import {
   type CustomizedInfrastructure,

@@ -23,6 +23,12 @@ import { fileURLToPath } from "node:url";
 
 const PACKAGE_DIRECTORIES = new Map([
   ["@sixthsummit/ship-core", "kernel"],
+  ["@sixthsummit/ship-cache", "cache"],
+  ["@sixthsummit/ship-jobs", "jobs"],
+  ["@sixthsummit/ship-realtime", "realtime"],
+  ["@sixthsummit/ship-mail", "mail"],
+  ["@sixthsummit/ship-storage", "storage"],
+  ["@sixthsummit/ship-rich-text", "rich-text"],
   ["@sixthsummit/ship-hono", "hono"],
   ["@sixthsummit/ship-drizzle", "drizzle"],
   ["@sixthsummit/ship-contract", "contract"],

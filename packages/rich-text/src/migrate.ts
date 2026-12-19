@@ -1,6 +1,6 @@
-import type { RichTextDocument, RichTextMigration } from "@sixthsummit/ship-core";
-import { RICH_TEXT_SCHEMA_VERSION } from "@sixthsummit/ship-core";
 import { RichTextCapabilityError } from "./errors.js";
+import type { RichTextDocument, RichTextMigration } from "./rich-text.js";
+import { RICH_TEXT_SCHEMA_VERSION } from "./rich-text.js";
 
 export interface MigrateRichTextDocumentOptions {
   readonly fieldId: string;

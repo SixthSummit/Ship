@@ -1,5 +1,4 @@
 import {
-  type AttachmentLedger,
   type DependencyToken,
   defineOutbox,
   dependency,
@@ -8,9 +7,9 @@ import {
   type OutboxRetention,
   objectSchema,
   outboxIntent,
-  type StorageAdapter,
   stringSchema,
 } from "@sixthsummit/ship-core";
+import type { AttachmentLedger, StorageAdapter } from "./attachment.js";
 import type { ImageProcessor } from "./image.js";
 
 /** The fixed id of the framework-owned purge outbox. */

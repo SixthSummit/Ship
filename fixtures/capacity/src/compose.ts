@@ -7,9 +7,11 @@
  * application; only the job runtime mode differs.
  */
 import { createRedisCacheBackend } from "@sixthsummit/ship-cache-redis";
-import { createExecutor, startJobRuntime, webhookSecret } from "@sixthsummit/ship-core";
+import { createExecutor } from "@sixthsummit/ship-core";
+import { startJobRuntime } from "@sixthsummit/ship-jobs";
 import { createBullmqJobBackend, createRedisLockProvider } from "@sixthsummit/ship-jobs-bullmq";
 import { createRealtimePublisher } from "@sixthsummit/ship-realtime-socketio";
+import { webhookSecret } from "@sixthsummit/ship-webhooks";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Redis } from "ioredis";
 import pg from "pg";

@@ -1,20 +1,19 @@
-import type { AnyMailer, OperationAccess, OperationTransport } from "@sixthsummit/ship-core";
+import type { OperationAccess, OperationTransport } from "@sixthsummit/ship-core";
 import {
   arraySchema,
   booleanSchema,
   defineOperation,
-  isMailer,
   isOperationAccess,
   jsonValueSchema,
-  MailRenderError,
   objectSchema,
   operationError,
   operationFailure,
   optionalSchema,
   permission,
-  renderMailMessage,
   stringSchema,
 } from "@sixthsummit/ship-core";
+import type { AnyMailer } from "./mail.js";
+import { isMailer, MailRenderError, renderMailMessage } from "./mail.js";
 
 /** Permission that gates the preview operations unless `access` overrides it. */
 export const MAIL_PREVIEW_PERMISSION = "ship.mail:preview";

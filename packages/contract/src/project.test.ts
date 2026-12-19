@@ -1,31 +1,45 @@
+import { cacheBackendDependency, cacheExtension, cacheOperation } from "@sixthsummit/ship-cache";
 import {
-  type AttachmentCapability,
-  cacheBackendDependency,
-  channelPublisherProvider,
   defineApp,
-  defineAttachment,
-  defineChannel,
   defineModule,
   defineOperation,
   defineOutbox,
   defineOutboxDispatcher,
-  defineRichText,
-  defineRichTextExtension,
   effectDependency,
   idempotencyStoreDependency,
   type OperationTransactionDeclaration,
   operationError,
   outboxIntent,
   publicAccess,
-  type RealtimePublishBackend,
-  type RichTextCapability,
   type RuntimeSchema,
-  STORAGE_MODULE_ID,
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import {
+  channelPublisherProvider,
+  defineChannel,
+  moduleChannels,
+  operationPublishes,
+  type RealtimePublishBackend,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
+import {
+  defineRichText,
+  defineRichTextExtension,
+  moduleRichText,
+  type RichTextCapability,
+  richTextExtension,
+} from "@sixthsummit/ship-rich-text";
+import {
+  type AttachmentCapability,
+  defineAttachment,
+  moduleAttachments,
+  operationAttachments,
+  STORAGE_MODULE_ID,
+  storageExtension,
+} from "@sixthsummit/ship-storage";
 import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -423,7 +437,7 @@ describe("projectClientContract channels", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { activity: activity.publication },
-      publishes: [activity],
+      extensions: operationPublishes([activity]),
       handler: () => ({ accepted: true as const }),
     });
     const app = defineApp({
@@ -435,9 +449,10 @@ describe("projectClientContract channels", () => {
           providers: [channelPublisherProvider(activity, backend)],
           imports: [],
           exports: [],
-          channels: [board, activity],
+          extensions: moduleChannels([board, activity]),
         }),
       ],
+      extensions: [realtimeExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -487,9 +502,10 @@ describe("projectClientContract channels", () => {
           providers: [],
           imports: [],
           exports: [],
-          channels: [opaque],
+          extensions: moduleChannels([opaque]),
         }),
       ],
+      extensions: [realtimeExtension()],
     });
     let caught: unknown;
     try {
@@ -545,7 +561,7 @@ describe("projectClientContract cache policy", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheToken },
-      cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] },
+      extensions: cacheOperation({ cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] } }),
       handler: () => ({ total: 1 }),
     });
     const app = defineApp({
@@ -559,6 +575,7 @@ describe("projectClientContract cache policy", () => {
           exports: [],
         }),
       ],
+      extensions: [cacheExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -630,7 +647,7 @@ describe("projectClientContract attachments", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { photos: photo.binding },
-      attachments: [photo],
+      extensions: operationAttachments([photo]),
       handler: () => ({ attached: true as const }),
     });
     const app = defineApp({
@@ -642,7 +659,7 @@ describe("projectClientContract attachments", () => {
           providers: [],
           imports: [STORAGE_MODULE_ID],
           exports: [],
-          attachments: [photo],
+          extensions: moduleAttachments([photo]),
         }),
         defineModule({
           id: STORAGE_MODULE_ID,
@@ -652,6 +669,7 @@ describe("projectClientContract attachments", () => {
           exports: [photo.binding],
         }),
       ],
+      extensions: [storageExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -750,8 +768,7 @@ describe("projectClientContract rich text", () => {
           providers: [valueProvider(body.binding, capability)],
           imports: [STORAGE_MODULE_ID],
           exports: [],
-          attachments: [image],
-          richText: [body],
+          extensions: { ...moduleAttachments([image]), ...moduleRichText([body]) },
         }),
         defineModule({
           id: STORAGE_MODULE_ID,
@@ -761,6 +778,7 @@ describe("projectClientContract rich text", () => {
           exports: [image.binding],
         }),
       ],
+      extensions: [storageExtension(), richTextExtension()],
     });
 
     const contract = projectClientContract(app);

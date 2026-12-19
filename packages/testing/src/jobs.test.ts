@@ -1,14 +1,12 @@
+import { defineApp, defineModule, systemActor, valueProvider } from "@sixthsummit/ship-core";
 import {
-  defineApp,
   defineJob,
-  defineModule,
   type JobRuntimeBinding,
   jobBackendDependency,
+  jobsExtension,
   lockProviderDependency,
   startJobRuntime,
-  systemActor,
-  valueProvider,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -353,6 +351,7 @@ describe("runJobOnce", () => {
         exports: [],
       }),
     ],
+    extensions: [jobsExtension()],
   });
 
   it("runs the job as a permissionless system actor and returns the executor result", async () => {
@@ -415,7 +414,7 @@ describe("startJobRuntime with the in-memory backend", () => {
           exports: [],
         }),
       ],
-      runtime: { workers: { mode: "worker" } },
+      extensions: [jobsExtension({ workers: { mode: "worker" } })],
     });
     const runtime = await startJobRuntime(app, { backend });
     expect(runtime.workers).toBe(1);

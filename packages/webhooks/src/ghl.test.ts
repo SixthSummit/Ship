@@ -1,4 +1,3 @@
-import { utf8Bytes } from "@sixthsummit/ship-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   exportPublicKeyPem,
@@ -7,6 +6,7 @@ import {
   ghlSignatureHeader,
   ghlWebhookVerifier,
 } from "./ghl.js";
+import { utf8Bytes } from "./webhook-crypto.js";
 
 const body = utf8Bytes('{"type":"ContactCreate","locationId":"loc_1"}');
 

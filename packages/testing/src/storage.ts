@@ -1,18 +1,163 @@
-import type {
-  AttachmentAttachInput,
-  AttachmentCompletionInput,
-  AttachmentDetachInput,
-  AttachmentIntent,
-  AttachmentIntentInput,
-  AttachmentLedger,
-  AttachmentObject,
-  AttachmentPurge,
-  AttachmentVariantObject,
-  StorageAdapter,
-  StorageObjectMeta,
-  StorageSignedUpload,
-  StorageSignUploadRequest,
-} from "@sixthsummit/ship-core";
+// Structural mirrors of @sixthsummit/ship-storage's adapter/ledger contracts so
+// ship-testing stays acyclic with ship-storage (and ship-hono).
+type AttachmentObjectStatus = "uploaded" | "attached" | "purging" | "purged";
+type AttachmentIntentStatus = "pending" | "completed" | "abandoned";
+
+interface AttachmentVariantObject {
+  readonly key: string;
+  readonly contentType: string;
+  readonly size: number;
+}
+
+interface AttachmentObject {
+  readonly id: string;
+  readonly attachmentId: string;
+  readonly key: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly status: AttachmentObjectStatus;
+  readonly uploadedBy: string;
+  readonly ownerId?: string;
+  readonly createdAt: Date;
+  readonly attachedAt?: Date;
+  readonly variants: Readonly<Record<string, AttachmentVariantObject>>;
+}
+
+interface AttachmentIntent {
+  readonly id: string;
+  readonly attachmentId: string;
+  readonly key: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly actorId: string;
+  readonly status: AttachmentIntentStatus;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+  readonly completedAt?: Date;
+  readonly abandonedAt?: Date;
+  readonly objectId?: string;
+}
+
+interface AttachmentPurge {
+  readonly objectId: string;
+  readonly keys: readonly string[];
+  readonly requestedAt: Date;
+  readonly purgedAt?: Date;
+  readonly attempts: number;
+}
+
+interface StorageObjectMeta {
+  readonly key: string;
+  readonly size: number;
+  readonly contentType?: string;
+  readonly etag?: string;
+  readonly lastModified?: Date;
+}
+
+interface StorageSignedUpload {
+  readonly url: string;
+  readonly method: "PUT";
+  readonly headers: Readonly<Record<string, string>>;
+  readonly expiresAt: Date;
+}
+
+interface StorageSignUploadRequest {
+  readonly key: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly expiresAt: Date;
+}
+
+interface StorageAdapterHealth {
+  readonly available: boolean;
+  readonly detail?: string;
+}
+
+interface StorageAdapter {
+  readonly kind: "ship.storage-adapter";
+  readonly provider: string;
+  signUpload(request: StorageSignUploadRequest): Promise<StorageSignedUpload>;
+  head(key: string): Promise<StorageObjectMeta | undefined>;
+  get(
+    key: string,
+  ): Promise<{ readonly body: Uint8Array; readonly meta: StorageObjectMeta } | undefined>;
+  put(
+    key: string,
+    body: Uint8Array,
+    options: { readonly contentType: string; readonly cacheControl?: string },
+  ): Promise<StorageObjectMeta>;
+  delete(key: string): Promise<void>;
+  signDownload(key: string, options: { readonly expiresAt: Date }): Promise<string>;
+  publicUrl(key: string): string;
+  health(): Promise<StorageAdapterHealth>;
+}
+
+interface AttachmentIntentInput {
+  readonly id: string;
+  readonly attachmentId: string;
+  readonly key: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly actorId: string;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+}
+
+interface AttachmentCompletionInput {
+  readonly intentId: string;
+  readonly objectId: string;
+  readonly size: number;
+  readonly contentType: string;
+  readonly completedAt: Date;
+}
+
+interface AttachmentAttachInput {
+  readonly attachmentId: string;
+  readonly ownerId: string;
+  readonly objectId: string;
+  readonly attachedAt: Date;
+}
+
+interface AttachmentDetachInput {
+  readonly attachmentId: string;
+  readonly ownerId: string;
+  readonly objectId?: string;
+  readonly requestedAt: Date;
+}
+
+interface AttachmentLedgerHealth {
+  readonly available: boolean;
+  readonly detail?: string;
+}
+
+interface AttachmentLedger {
+  readonly kind: "ship.attachment-ledger";
+  createIntent(input: AttachmentIntentInput): Promise<AttachmentIntent>;
+  readIntent(intentId: string): Promise<AttachmentIntent | undefined>;
+  completeIntent(
+    input: AttachmentCompletionInput,
+  ): Promise<{ readonly intent: AttachmentIntent; readonly object: AttachmentObject } | undefined>;
+  claimExpiredIntents(now: Date, limit: number): Promise<readonly AttachmentIntent[]>;
+  readObject(scope: object | undefined, objectId: string): Promise<AttachmentObject | undefined>;
+  listObjects(
+    scope: object | undefined,
+    attachmentId: string,
+    ownerId: string,
+  ): Promise<readonly AttachmentObject[]>;
+  attach(
+    scope: object | undefined,
+    input: AttachmentAttachInput,
+  ): Promise<AttachmentObject | undefined>;
+  detach(
+    scope: object | undefined,
+    input: AttachmentDetachInput,
+  ): Promise<readonly AttachmentObject[]>;
+  claimStaleObjects(cutoff: Date, limit: number): Promise<readonly AttachmentObject[]>;
+  recordVariant(objectId: string, name: string, variant: AttachmentVariantObject): Promise<void>;
+  readPurge(objectId: string): Promise<AttachmentPurge | undefined>;
+  markPurged(objectId: string, purgedAt: Date): Promise<boolean>;
+  health(): Promise<AttachmentLedgerHealth>;
+}
 
 /**
  * In-process object store for unit tests. Signed URLs are `memory://` tokens

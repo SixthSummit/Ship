@@ -13,13 +13,9 @@ import {
   defineApp,
   defineModule,
   defineOperation,
-  defineRealtimePublicationModule,
-  defineRealtimePublicationOutbox,
   operationError,
   operationFailure,
   publicAccess,
-  REALTIME_PUBLICATION_MODULE_ID,
-  REALTIME_PUBLICATION_OUTBOX_ID,
   systemActor,
   unitOfWorkDependency,
   valueProvider,
@@ -29,6 +25,15 @@ import {
   createDrizzleUnitOfWork,
   shipOutboxTable,
 } from "@sixthsummit/ship-drizzle";
+import {
+  defineRealtimePublicationModule,
+  defineRealtimePublicationOutbox,
+  moduleChannels,
+  operationPublishes,
+  REALTIME_PUBLICATION_MODULE_ID,
+  REALTIME_PUBLICATION_OUTBOX_ID,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
 import { type PostgresTestDb, setupPostgresTestDb, truncateAll } from "@sixthsummit/ship-testing";
 import { pgTable, serial, text } from "drizzle-orm/pg-core";
 import { io, type Socket } from "socket.io-client";
@@ -92,7 +97,7 @@ function application() {
     access: publicAccess(),
     transaction: "write",
     dependencies: { tx: transactionToken, feed: feed.publication },
-    publishes: [feed],
+    extensions: operationPublishes([feed]),
     handler: async ({ input, services }) => {
       await services.tx.domain.insert(input.body.value);
       // The fixture channel payload is { n, sentAt }; value rides along as padding.
@@ -126,10 +131,10 @@ function application() {
     ],
     imports: [REALTIME_PUBLICATION_MODULE_ID],
     exports: [],
-    channels: [feed],
+    extensions: moduleChannels([feed]),
   });
   const realtime = defineRealtimePublicationModule({
-    channels: [feed],
+    extensions: moduleChannels([feed]),
     realtime: publisher,
     outbox: createDrizzleOutbox({
       outbox: defineRealtimePublicationOutbox([feed]),
@@ -140,7 +145,11 @@ function application() {
     lease: { ms: 5_000 },
     retry: { attempts: 3, backoff: { initialMs: 0 } },
   });
-  const app = defineApp({ id: "publication-integration", modules: [activity, realtime] });
+  const app = defineApp({
+    id: "publication-integration",
+    modules: [activity, realtime],
+    extensions: [realtimeExtension()],
+  });
   return { app, executor: createExecutor(app), publisher };
 }
 
@@ -192,7 +201,7 @@ describe("transactional publication through the outbox", () => {
     ]);
     redisUrl = `redis://${redis.getHost()}:${redis.getMappedPort(6379)}`;
     gateway = createRealtimeGateway({
-      channels: [feed],
+      extensions: moduleChannels([feed]),
       auth: { credentials, actors },
       redis: { url: redisUrl },
       tenantScopes,

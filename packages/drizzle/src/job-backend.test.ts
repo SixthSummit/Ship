@@ -7,7 +7,7 @@ import type {
   JobRunExecution,
   JobRuntimeDeclaration,
   JobScheduleTrigger,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDrizzleJobBackend, createJobBackendOverStore } from "./job-backend.js";

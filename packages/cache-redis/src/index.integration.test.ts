@@ -1,13 +1,17 @@
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  authenticatedAccess,
   type CacheBackend,
   cacheBackendDependency,
+  cacheExtension,
   cacheInvalidationOutbox,
+  cacheOperation,
+  defineCacheInvalidationModule,
+} from "@sixthsummit/ship-cache";
+import {
+  authenticatedAccess,
   createExecutor,
   createTenantScopeAuthority,
   defineApp,
-  defineCacheInvalidationModule,
   defineModule,
   defineOperation,
   operationActor,
@@ -102,10 +106,10 @@ describe("redis cache backend (real Redis)", () => {
     const beta = actor("actor-b", "beta");
 
     expect(await executor.run("widgets.list", {}, { actor: alpha })).toMatchObject({
-      cache: "miss",
+      extensions: { "ship.cache": { status: "miss" } },
     });
     expect(await executor.run("widgets.list", {}, { actor: beta })).toMatchObject({
-      cache: "miss",
+      extensions: { "ship.cache": { status: "miss" } },
     });
     expect(await client.smembers("scoped:tenant:tag:widgets")).toHaveLength(2);
     expect(await client.smembers("scoped:tenant:tag:widgets@tenant:salpha")).toHaveLength(1);
@@ -115,9 +119,11 @@ describe("redis cache backend (real Redis)", () => {
       data: { claimed: 1, completed: 1 },
     });
 
-    expect(await executor.run("widgets.list", {}, { actor: beta })).toMatchObject({ cache: "hit" });
+    expect(await executor.run("widgets.list", {}, { actor: beta })).toMatchObject({
+      extensions: { "ship.cache": { status: "hit" } },
+    });
     expect(await executor.run("widgets.list", {}, { actor: alpha })).toMatchObject({
-      cache: "miss",
+      extensions: { "ship.cache": { status: "miss" } },
     });
     expect(await client.exists("scoped:tenant:tag:widgets@tenant:salpha")).toBe(1);
   });
@@ -135,9 +141,11 @@ describe("redis cache backend (real Redis)", () => {
       data: { claimed: 1, completed: 1 },
     });
 
-    expect(await executor.run("widgets.list", {}, { actor: beta })).toMatchObject({ cache: "hit" });
+    expect(await executor.run("widgets.list", {}, { actor: beta })).toMatchObject({
+      extensions: { "ship.cache": { status: "hit" } },
+    });
     expect(await executor.run("widgets.list", {}, { actor: alpha })).toMatchObject({
-      cache: "miss",
+      extensions: { "ship.cache": { status: "miss" } },
     });
   });
 });
@@ -175,10 +183,12 @@ function scopedApplication(backend: CacheBackend, scope: "actor" | "tenant") {
     access: authenticatedAccess(),
     transaction: "none",
     dependencies: { cache: cacheToken },
-    cache:
-      scope === "tenant"
-        ? { ttlMs: 60_000, scope: "tenant", tags: ["widgets"], tenant: tenantOf }
-        : { ttlMs: 60_000, scope: "actor", tags: ["widgets"] },
+    extensions: cacheOperation({
+      cache:
+        scope === "tenant"
+          ? { ttlMs: 60_000, scope: "tenant", tags: ["widgets"], tenant: tenantOf }
+          : { ttlMs: 60_000, scope: "actor", tags: ["widgets"] },
+    }),
     handler: () => ({ total: 1 }),
   });
   const write = defineOperation({
@@ -190,10 +200,12 @@ function scopedApplication(backend: CacheBackend, scope: "actor" | "tenant") {
     access: authenticatedAccess(),
     transaction: "write",
     dependencies: { tx: transactionToken },
-    invalidates:
-      scope === "tenant"
-        ? [{ tag: "widgets", scope: "tenant", tenant: tenantOf }]
-        : [{ tag: "widgets", scope: "actor" }],
+    extensions: cacheOperation({
+      invalidates:
+        scope === "tenant"
+          ? [{ tag: "widgets", scope: "tenant", tenant: tenantOf }]
+          : [{ tag: "widgets", scope: "actor" }],
+    }),
     handler: () => ({ renamed: true as const }),
   });
   const widgets = defineModule({
@@ -209,7 +221,13 @@ function scopedApplication(backend: CacheBackend, scope: "actor" | "tenant") {
     backend: cacheToken,
   });
   return {
-    executor: createExecutor(defineApp({ id: "scoped-cache", modules: [widgets, invalidation] })),
+    executor: createExecutor(
+      defineApp({
+        id: "scoped-cache",
+        modules: [widgets, invalidation],
+        extensions: [cacheExtension()],
+      }),
+    ),
     system: { actor: systemActor({ id: "dispatcher" }) },
   };
 }

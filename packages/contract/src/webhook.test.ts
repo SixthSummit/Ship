@@ -4,20 +4,23 @@ import {
   defineOperation,
   defineOutbox,
   defineOutboxDispatcher,
-  defineWebhook,
-  defineWebhookReplay,
-  defineWebhookVerifier,
   effectDependency,
   idempotencyStoreDependency,
   publicAccess,
   unitOfWorkDependency,
   valueProvider,
+} from "@sixthsummit/ship-core";
+import { http } from "@sixthsummit/ship-hono";
+import {
+  defineWebhook,
+  defineWebhookReplay,
+  defineWebhookVerifier,
   webhookEventStoreDependency,
   webhookIntent,
   webhookSecret,
+  webhooksExtension,
   webhookVerifierToken,
-} from "@sixthsummit/ship-core";
-import { http } from "@sixthsummit/ship-hono";
+} from "@sixthsummit/ship-webhooks";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { projectOpenApi } from "./openapi.js";
@@ -109,6 +112,7 @@ type FixtureOperation =
 function application(operations: readonly FixtureOperation[]) {
   return defineApp({
     id: "billing-api",
+    extensions: [webhooksExtension()],
     modules: [
       defineModule({
         id: "ingress",
@@ -209,6 +213,7 @@ describe("webhook response mode projection", () => {
     });
     const app = defineApp({
       id: "billing-api",
+      extensions: [webhooksExtension()],
       modules: [
         defineModule({
           id: "ingress",

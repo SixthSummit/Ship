@@ -36,11 +36,12 @@
     "test:coverage": "vitest run --root ../.. packages/mail/src --exclude '**/*.integration.test.ts' --coverage"
   },
   "peerDependencies": {
-    "@sixthsummit/ship-core": "workspace:^"
+    "@sixthsummit/ship-core": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^"
   },
   "devDependencies": {
     "@sixthsummit/ship-core": "workspace:*",
-    "@sixthsummit/ship-drizzle": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "drizzle-orm": "^0.45.2",
     "zod": "^4.6.7"

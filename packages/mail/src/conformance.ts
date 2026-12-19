@@ -1,10 +1,5 @@
-import type {
-  MailLedger,
-  MailProvider,
-  MailSendRecord,
-  MailSendRequest,
-} from "@sixthsummit/ship-core";
-import { isMailLedger, isMailProvider, MAIL_ORIGINAL_TO_HEADER } from "@sixthsummit/ship-core";
+import type { MailLedger, MailProvider, MailSendRecord, MailSendRequest } from "./mail.js";
+import { isMailLedger, isMailProvider, MAIL_ORIGINAL_TO_HEADER } from "./mail.js";
 
 /** The minimal test-runner surface the conformance suites need (Vitest satisfies it). */
 export interface MailConformanceTestApi {

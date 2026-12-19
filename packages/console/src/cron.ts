@@ -1,5 +1,6 @@
-import { defineOperation, jobBackendDependency, operationFailure } from "@sixthsummit/ship-core";
+import { defineOperation, operationFailure } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import { jobBackendDependency } from "@sixthsummit/ship-jobs";
 import { z } from "zod";
 import {
   consoleCapabilityUnavailable,
