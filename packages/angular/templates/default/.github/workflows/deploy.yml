@@ -42,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_VERSION: '24.x'
+  NODE_VERSION: '^24.24.0'
   # Update these with your GCP project IDs
   GCP_PROJECT_ID_STAGING: 'your-project-staging'
   GCP_PROJECT_ID_PRODUCTION: 'your-project-prod'
@@ -91,7 +91,7 @@ jobs:
     name: Pre-deployment Tests
     uses: ./.github/workflows/tests.yml
     with:
-      node-version: '24.x'
+      node-version: '^24.24.0'
 
   # Build the application
   build:
