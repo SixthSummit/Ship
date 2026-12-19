@@ -128,3 +128,33 @@ Only the `/firebase-auth` declaration baseline is refreshed for that correction:
 All other existing measurements retain their approved budgets. The selective baseline
 now totals 572,287 raw / 145,258 gzip / 124,088 Brotli bytes. A fresh package build and
 `pnpm measure-bundle:enforce` pass against these budgets.
+
+## Query freshness tiers & visibility-gated invalidator — 2026-12-18
+
+This revision selectively updates only the `/query` runtime and declaration entries in
+`.bundle-baseline.json` after adding the `QUERY_STALE` freshness tiers and
+`createVisibilityGatedInvalidator()` helper. The 5% per-entrypoint and aggregate gzip
+limits in `scripts/measure-bundle.js` remain unchanged. Every other entry keeps its
+prior baseline; totals are recalculated as the sum of all entries in `measurements`.
+
+Measurements come from a fresh Node 24.24.0 package build using
+`node angular/scripts/measure-bundle.js --json`. They describe complete published FESM
+and declaration files, not a tree-shaken application bundle.
+
+| Artifact              | Previous raw bytes | Current raw bytes | Previous gzip bytes | Current gzip bytes |  Gzip change | Previous Brotli bytes | Current Brotli bytes |
+| --------------------- | -----------------: | ----------------: | ------------------: | -----------------: | -----------: | --------------------: | -------------------: |
+| `/query` runtime      |             62,167 |            66,554 |              12,846 |             13,804 | +958 (+7.5%) |                10,598 |               11,419 |
+| `/query` declarations |             19,633 |            20,871 |               4,745 |              5,126 | +381 (+8.0%) |                 4,065 |                4,386 |
+
+The new public exports provide frozen `QUERY_STALE` tier constants (`REALTIME`, `DEFAULT`,
+`MODERATE`, `STATIC`) reused by existing query defaults, plus a debounced, coalescing,
+tab-visibility-gated invalidator that respects scope rotation and cleans up timers and
+listeners on `dispose()`. No runtime dependency was added; TanStack remains an external
+optional peer.
+
+These two entries add 1,339 gzip bytes to the approved baseline, changing its totals
+from 764,537 raw / 184,659 gzip / 157,676 Brotli bytes to 770,162 raw / 185,998 gzip /
+158,818 Brotli bytes (+0.73% gzip). The full measured artifact set totals 774,149 raw /
+186,997 gzip / 159,642 Brotli bytes. Unrelated entrypoint deltas remain within their
+existing 5% limits and are deliberately not adopted. `node angular/scripts/measure-bundle.js --enforce`
+and the remaining CI gates validate these budgets.

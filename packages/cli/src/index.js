@@ -1,3 +1,4 @@
+export { addModule, addOperation } from "./add.js";
 export { generateContractArtifacts } from "./contract.js";
 export {
   createOperationProject,

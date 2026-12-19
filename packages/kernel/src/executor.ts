@@ -261,9 +261,86 @@ export class OperationExecutionError extends Error {
   }
 }
 
+export type OutputValidationMode = "strict" | "shadow" | "strict-in-dev";
+
+export interface OutputValidationMismatchEvent {
+  readonly operationId: string;
+  readonly status: number;
+  readonly requestId: string;
+  readonly issues: readonly ValidationIssue[];
+  readonly mode: "strict" | "shadow";
+}
+
+export interface DevelopmentDiagnosticGuardOptions {
+  /** Override for `process.env.NODE_ENV` (used in tests and non-Node runtimes). */
+  readonly nodeEnv?: string;
+}
+
+export interface CreateExecutorOptions {
+  /**
+   * Controls runtime output schema validation on operation success results.
+   *
+   * - `"strict"` (default): throws `SHIP_OPERATION_OUTPUT_INVALID` on mismatch.
+   * - `"shadow"`: reports mismatches via `onOutputValidationMismatch` without failing requests.
+   * - `"strict-in-dev"`: enforces `"strict"` outside production and falls back to `"shadow"`
+   *   when `NODE_ENV === "production"`.
+   */
+  readonly outputValidation?: OutputValidationMode;
+  /** Observer invoked inside a `try/catch` whenever output validation finds schema issues. */
+  readonly onOutputValidationMismatch?: (event: OutputValidationMismatchEvent) => void;
+  /** Override for `process.env.NODE_ENV` when evaluating `"strict-in-dev"`. */
+  readonly nodeEnv?: string;
+}
+
+interface ResolvedOutputValidationPolicy {
+  readonly mode: "strict" | "shadow";
+  readonly onMismatch?: (event: OutputValidationMismatchEvent) => void;
+}
+
+const TRUTHY_FLAG_VALUES = new Set(["1", "true", "yes", "on"]);
+
+/**
+ * Code-level guard ensuring development-only diagnostics can never be enabled
+ * in production by a stray environment flag.
+ */
+export function isDevelopmentDiagnosticEnabled(
+  flag: boolean | string | undefined,
+  options: DevelopmentDiagnosticGuardOptions = {},
+): boolean {
+  const nodeEnv =
+    options.nodeEnv !== undefined
+      ? options.nodeEnv
+      : typeof process !== "undefined"
+        ? process.env?.NODE_ENV
+        : undefined;
+  if (nodeEnv === "production") return false;
+  if (typeof flag === "boolean") return flag;
+  if (typeof flag === "string") return TRUTHY_FLAG_VALUES.has(flag.trim().toLowerCase());
+  return false;
+}
+
+function resolveOutputValidationPolicy(
+  options: CreateExecutorOptions,
+): ResolvedOutputValidationPolicy {
+  const configured = options.outputValidation ?? "strict";
+  const mode: "strict" | "shadow" =
+    configured === "strict-in-dev"
+      ? isDevelopmentDiagnosticEnabled(true, { nodeEnv: options.nodeEnv })
+        ? "strict"
+        : "shadow"
+      : configured;
+  return {
+    mode,
+    ...(options.onOutputValidationMismatch
+      ? { onMismatch: options.onOutputValidationMismatch }
+      : {}),
+  };
+}
+
 export function createExecutor<
   const TApp extends CompiledApplication<string, readonly AnyModule[]>,
->(app: TApp): ApplicationExecutor<TApp> {
+>(app: TApp, options: CreateExecutorOptions = {}): ApplicationExecutor<TApp> {
+  const outputPolicy = resolveOutputValidationPolicy(options);
   const singletonProviders = new Map<string, Promise<unknown>>();
   const extensionStores = new Map<string, Map<string, unknown>>();
   const storeForExtension = (extensionId: string): Map<string, unknown> => {
@@ -353,6 +430,7 @@ export function createExecutor<
               context,
               operationProviders,
               singletonProviders,
+              outputPolicy,
               undefined,
               stream,
             ),
@@ -404,6 +482,7 @@ export function createExecutor<
                   context,
                   operationProviders,
                   singletonProviders,
+                  outputPolicy,
                   new Map([[unitOfWorkToken.id, capabilities]]),
                   stream,
                 );
@@ -624,6 +703,7 @@ async function invokeOperation(
   }>,
   operationProviders: Map<string, Promise<unknown>>,
   singletonProviders: Map<string, Promise<unknown>>,
+  outputPolicy: ResolvedOutputValidationPolicy,
   scopedCapabilities?: ReadonlyMap<string, unknown>,
   stream?: StreamArguments,
 ): Promise<OperationSuccessResult> {
@@ -662,7 +742,7 @@ async function invokeOperation(
     stream?.close();
   }
   throwIfAborted(operation.id, context.signal);
-  const result = await validateSuccess(operation, handlerResult, context.requestId);
+  const result = await validateSuccess(operation, handlerResult, context.requestId, outputPolicy);
   throwIfAborted(operation.id, context.signal);
   return result;
 }
@@ -859,6 +939,7 @@ async function validateSuccess(
   operation: AnyOperation,
   handlerResult: unknown,
   requestId: string,
+  outputPolicy: ResolvedOutputValidationPolicy,
 ): Promise<OperationSuccessResult> {
   const explicit = isExplicitOperationResponse(handlerResult);
   const status = explicit ? handlerResult.status : operation.successStatus;
@@ -895,13 +976,35 @@ async function validateSuccess(
     );
   }
   if ("issues" in result && result.issues !== undefined) {
+    const issues = Object.freeze(result.issues.map((issue) => normalizeIssue(issue)));
+    if (outputPolicy.onMismatch) {
+      try {
+        outputPolicy.onMismatch(
+          Object.freeze({
+            operationId: operation.id,
+            status,
+            requestId,
+            issues,
+            mode: outputPolicy.mode,
+          }),
+        );
+      } catch {
+        // Diagnostic reporters must never break the request path.
+      }
+    }
+    if (outputPolicy.mode === "shadow") {
+      return Object.freeze({
+        ok: true,
+        status,
+        data: body,
+        requestId,
+        ...(explicit && handlerResult.headers ? { headers: handlerResult.headers } : {}),
+      });
+    }
     throw new OperationExecutionError(
       "SHIP_OPERATION_OUTPUT_INVALID",
       `operation ${JSON.stringify(operation.id)} returned data that does not match status ${status}`,
-      {
-        operationId: operation.id,
-        issues: result.issues.map((issue) => normalizeIssue(issue)),
-      },
+      { operationId: operation.id, issues },
     );
   }
   if (operation.transport?.metadata?.response === "redirect" && result.value !== undefined) {

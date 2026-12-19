@@ -426,6 +426,13 @@ async function verifyGeneratedApplication(cliPath, artifacts) {
   // The scaffold's own caret `hono` and ship-hono's peer must resolve to one copy.
   await assertSingleCopies(generatedDirectory, ["hono"], "pnpm");
   run("pnpm", ["run", "verify"], generatedDirectory);
+  run("pnpm", ["exec", "ship-api", "add", "module", "billing"], generatedDirectory);
+  run(
+    "pnpm",
+    ["exec", "ship-api", "add", "operation", "billing.create-invoice", "--method", "post"],
+    generatedDirectory,
+  );
+  run("pnpm", ["run", "verify"], generatedDirectory);
 }
 
 function runtimeFixture() {
