@@ -30,6 +30,26 @@ Names must be lower-case kebab-case. Existing targets are never overwritten.
 `create . --current-dir` is accepted only in an empty directory. The focused
 command does not initialize or commit Git state.
 
+## `add` — incremental module and operation scaffolding
+
+Add new features inside an existing Ship application with one command. Both
+subcommands emit plain Zod 4 schemas, strict TypeScript, Biome-formatted files,
+and colocated Vitest tests covering access control and happy-path execution.
+
+```sh
+# Create src/modules/billing/ with a starter list operation and wire src/application.ts
+ship-api add module billing [--operation list] [--empty] [--access <mode>] [--no-wire]
+
+# Add an operation under an existing module and wire src/modules/billing/module.ts
+ship-api add operation billing.create-invoice [--method post] [--path /billing/invoices] \
+  [--transaction none|read|write] [--access <mode>] [--no-wire]
+```
+
+Access modes accept `public`, `authenticated`, or `permission:<scope>:<action>`
+(defaulting to `<module>:read` for `GET` and `<module>:write` for mutating
+methods). HTTP methods and `:param` path schemas are inferred when omitted, and
+existing files are never overwritten.
+
 ## Application graph commands
 
 The graph commands load `ship.config.ts`, which must export the compiled application as a named `app` export. They operate on the same immutable graph that drives runtime execution; there is no separate route manifest to keep synchronized.

@@ -11,7 +11,13 @@ import {
 import { operationActor, operationIdentity, providerActor, systemActor } from "./actor.js";
 import { defineApp } from "./application.js";
 import { dependency, type UnitOfWork, unitOfWorkDependency } from "./dependency.js";
-import { createExecutor, OperationExecutionError, type OperationRunOptions } from "./executor.js";
+import {
+  createExecutor,
+  isDevelopmentDiagnosticEnabled,
+  OperationExecutionError,
+  type OperationRunOptions,
+  type OutputValidationMismatchEvent,
+} from "./executor.js";
 import { defineModule } from "./module.js";
 import {
   defineOperation,
@@ -1420,6 +1426,133 @@ describe("declared redirect results", () => {
       ok: false,
       status: 500,
       error: { code: "INTERNAL_SERVER_ERROR" },
+    });
+  });
+
+  it("keeps redirect safety enforced even when output validation runs in shadow mode", async () => {
+    const executor = createExecutor(
+      defineApp({
+        id: "redirect-shadow",
+        modules: [
+          defineModule({
+            id: "oauth",
+            operations: [
+              defineOperation({
+                id: "oauth.callback",
+                input: {},
+                output: { 302: z.undefined() },
+                successStatus: 302,
+                errors: [],
+                access: publicAccess(),
+                transaction: "none",
+                dependencies: {},
+                transport: { kind: "http", metadata: { response: "redirect" } },
+                handler: () => respond(302, undefined, { headers: { Location: "//evil.example" } }),
+              }),
+            ],
+            providers: [],
+            imports: [],
+            exports: [],
+          }),
+        ],
+      }),
+      { outputValidation: "shadow" },
+    );
+
+    await expect(executor.run("oauth.callback", {}, runOptions)).rejects.toMatchObject({
+      code: "SHIP_OPERATION_OUTPUT_INVALID",
+      operationId: "oauth.callback",
+    });
+  });
+});
+
+describe("development diagnostic guards", () => {
+  it("never enables dev diagnostics when NODE_ENV is production", () => {
+    expect(isDevelopmentDiagnosticEnabled(true, { nodeEnv: "production" })).toBe(false);
+    expect(isDevelopmentDiagnosticEnabled("1", { nodeEnv: "production" })).toBe(false);
+    expect(isDevelopmentDiagnosticEnabled("true", { nodeEnv: "production" })).toBe(false);
+    expect(isDevelopmentDiagnosticEnabled("1", { nodeEnv: "development" })).toBe(true);
+    expect(isDevelopmentDiagnosticEnabled("true", { nodeEnv: "test" })).toBe(true);
+    expect(isDevelopmentDiagnosticEnabled("yes", { nodeEnv: "staging" })).toBe(true);
+    expect(isDevelopmentDiagnosticEnabled(true, { nodeEnv: "development" })).toBe(true);
+    expect(isDevelopmentDiagnosticEnabled("0", { nodeEnv: "development" })).toBe(false);
+    expect(isDevelopmentDiagnosticEnabled("false", { nodeEnv: "development" })).toBe(false);
+    expect(isDevelopmentDiagnosticEnabled(undefined, { nodeEnv: "development" })).toBe(false);
+  });
+
+  const mismatchedApp = () =>
+    defineApp({
+      id: "output-guard",
+      modules: [
+        defineModule({
+          id: "items",
+          operations: [
+            defineOperation({
+              id: "items.read",
+              input: {},
+              output: { 200: z.object({ count: z.number().int() }) },
+              successStatus: 200,
+              errors: [],
+              access: publicAccess(),
+              transaction: "none",
+              dependencies: {},
+              handler: () => ({ count: "not-a-number" as unknown as number }),
+            }),
+          ],
+          providers: [],
+          imports: [],
+          exports: [],
+        }),
+      ],
+    });
+
+  it("throws in strict-in-dev mode outside production while reporting the mismatch", async () => {
+    const events: OutputValidationMismatchEvent[] = [];
+    const executor = createExecutor(mismatchedApp(), {
+      outputValidation: "strict-in-dev",
+      nodeEnv: "development",
+      onOutputValidationMismatch: (event) => {
+        events.push(event);
+      },
+    });
+
+    await expect(executor.run("items.read", {}, { requestId: "dev-1" })).rejects.toMatchObject({
+      code: "SHIP_OPERATION_OUTPUT_INVALID",
+      operationId: "items.read",
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      operationId: "items.read",
+      status: 200,
+      requestId: "dev-1",
+      mode: "strict",
+    });
+  });
+
+  it("degrades strict-in-dev to shadow mode in production and isolates reporter errors", async () => {
+    const events: OutputValidationMismatchEvent[] = [];
+    const executor = createExecutor(mismatchedApp(), {
+      outputValidation: "strict-in-dev",
+      nodeEnv: "production",
+      onOutputValidationMismatch: (event) => {
+        events.push(event);
+        throw new Error("telemetry outage");
+      },
+    });
+
+    const result = await executor.run("items.read", {}, { requestId: "prod-1" });
+    expect(result).toEqual({
+      ok: true,
+      status: 200,
+      data: { count: "not-a-number" },
+      requestId: "prod-1",
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      operationId: "items.read",
+      status: 200,
+      requestId: "prod-1",
+      mode: "shadow",
     });
   });
 });

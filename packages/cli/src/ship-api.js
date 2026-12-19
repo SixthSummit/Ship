@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
+import { addModule, addOperation } from "./add.js";
 import { generateContractArtifacts } from "./contract.js";
 import { createOperationProject, loadScaffoldReleaseManifest } from "./create.js";
 import {
@@ -69,6 +70,76 @@ export function registerApplicationCommands(program, options = {}) {
         }
       });
   }
+
+  const addCommand = program
+    .command("add")
+    .description("Add a module or operation to a Ship application");
+
+  addCommand
+    .command("module <module-id>")
+    .description("Scaffold a new module and wire it into src/application.ts")
+    .option("--operation <name>", "Starter operation name", "list")
+    .option("--empty", "Create an empty module with no starter operation", false)
+    .option(
+      "--access <mode>",
+      "Access policy: public, authenticated, or permission:<scope>:<action>",
+    )
+    .option("--no-wire", "Do not edit src/application.ts")
+    .action(async (moduleId, commandOptions) => {
+      try {
+        const result = await addModule({
+          moduleId,
+          cwd: options.cwd,
+          operationName: commandOptions.operation,
+          empty: commandOptions.empty === true,
+          access: commandOptions.access,
+          wire: commandOptions.wire,
+        });
+        process.stdout.write(
+          `Added module ${result.moduleId}${result.wired ? " (wired into src/application.ts)" : ""}\n`,
+        );
+      } catch (error) {
+        process.stderr.write(
+          `ship-api add module: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        process.exitCode = 2;
+      }
+    });
+
+  addCommand
+    .command("operation <operation-id>")
+    .description("Scaffold a new operation and test under an existing module")
+    .option("--method <method>", "HTTP method: get, post, put, patch, or delete")
+    .option("--path <path>", "HTTP path starting with /")
+    .option("--transaction <mode>", "Transaction mode: none, read, or write", "none")
+    .option(
+      "--access <mode>",
+      "Access policy: public, authenticated, or permission:<scope>:<action>",
+    )
+    .option("--no-wire", "Do not edit the module's module.ts")
+    .action(async (operationId, commandOptions) => {
+      try {
+        const result = await addOperation({
+          operationId,
+          cwd: options.cwd,
+          method: commandOptions.method,
+          path: commandOptions.path,
+          transaction: commandOptions.transaction,
+          access: commandOptions.access,
+          wire: commandOptions.wire,
+        });
+        process.stdout.write(
+          `Added operation ${result.operationId} (${result.method.toUpperCase()} ${result.path})${
+            result.wired ? " (wired into module.ts)" : ""
+          }\n`,
+        );
+      } catch (error) {
+        process.stderr.write(
+          `ship-api add operation: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        process.exitCode = 2;
+      }
+    });
 
   program
     .command("check")

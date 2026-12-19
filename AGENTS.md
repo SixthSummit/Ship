@@ -10,14 +10,14 @@ Use Node.js `24.24.0` (engines: `^22.24.0 || ^24.24.0 || >=26.15.1`) and the pin
 
 | Directory | Package | Responsibility |
 | --- | --- | --- |
-| `packages/kernel` | `@sixthsummit/ship-core` | Operations, modules, provider graph, execution, access, and tenant capabilities |
+| `packages/kernel` | `@sixthsummit/ship-core` | Operations, modules, provider graph, execution, dev diagnostic guards, access, and tenant capabilities |
 | `packages/hono` | `@sixthsummit/ship-hono` | HTTP transport declarations, bounded bodies, CORS, credentials, and Hono projection |
-| `packages/drizzle` | `@sixthsummit/ship-drizzle` | Transaction-scoped unit of work, domain repositories, and explicit predicates |
+| `packages/drizzle` | `@sixthsummit/ship-drizzle` | Transaction-scoped unit of work, `createShipPostgresStack`/`shipPostgresTables` presets, domain repositories, and explicit predicates |
 | `packages/contract` | `@sixthsummit/ship-contract` | Browser-safe structural client, manifest projection, codecs, and OpenAPI 3.1 |
-| `packages/cli` | `@sixthsummit/ship-cli` | `ship-api` scaffold, graph check/inspect/affected, contract emission, and route migration accounting |
+| `packages/cli` | `@sixthsummit/ship-cli` | `ship-api` scaffold (`create`, `add module`, `add operation`), graph check/inspect/affected, contract emission, and route migration accounting |
 | `packages/auth-firebase` | `@sixthsummit/ship-auth-firebase` | Optional Firebase credential and actor adapter |
 | `packages/auth-credentials` | `@sixthsummit/ship-auth-credentials` | First-party password/MFA/session credential auth module and actor provider |
-| `packages/cache-redis` | `@sixthsummit/ship-cache-redis` | Optional Redis backend for declared read caching |
+| `packages/cache-redis` | `@sixthsummit/ship-cache-redis` | Optional Redis backend and `createShipRedisStack` shared-client preset for declared read caching |
 | `packages/jobs-bullmq` | `@sixthsummit/ship-jobs-bullmq` | Optional BullMQ jobs backend |
 | `packages/realtime-socketio` | `@sixthsummit/ship-realtime-socketio` | Socket.IO + Redis gateway for declared realtime channels (`docs/v4/realtime.md`) |
 | `packages/webhooks` | `@sixthsummit/ship-webhooks` | Pure inbound webhook signature verifiers |
@@ -48,7 +48,7 @@ Other key directories:
 5. **Tenancy:** Authorize tenant selection with `createTenantScopeAuthority`. Pass authentic tenant scopes to repositories and still apply tenant predicates in queries.
 6. **HTTP & client boundary:** Declare HTTP transport through `@sixthsummit/ship-hono` (never read raw `c.req.json()`/`query()`/`param()` outside `packages/hono/src/**`, enforced by ESLint). Emit browser-safe contracts and clients through `@sixthsummit/ship-contract` and `@sixthsummit/ship-cli`. Plain Zod 4 schemas project natively into contracts and OpenAPI; use `isoDateTimeString()`, `isoDateTimeCodec()`, `isoDateString()`, or `wireSchema()` from `@sixthsummit/ship-contract/schema` for date or transformed fields, and reserve `contractSchema()` strictly as an escape hatch for non-Zod vendors or top-level binary/named-codec values. Browser code must never import server graphs, Hono, Drizzle, or Node-only adapters.
 7. **Shared runtime peers:** `hono`, `drizzle-orm`, and `ioredis` are peer dependencies of the adapters that expose or accept their instances so consumers resolve exactly one copy (see [docs/VERSIONING.md](docs/VERSIONING.md)).
-8. **Env & build artifacts:** Read environment variables only at validated process-startup boundaries. Never import from `lib/` build outputs or hand-edit generated docs under `apps/docs/src/content/docs/` (edit canonical files in `docs/` and `angular/docs/`).
+8. **Env, presets & build artifacts:** Read environment variables only at validated process-startup boundaries. Prefer `createShipPostgresStack`/`shipPostgresTables` (`@sixthsummit/ship-drizzle`) and `createShipRedisStack` (`@sixthsummit/ship-cache-redis`) so shared clients keep TCP keep-alive, `setMaxListeners(0)`, and deterministic shutdown ordering. Guard dev-only crash diagnostics with `isDevelopmentDiagnosticEnabled` or `outputValidation: "strict-in-dev"` (`@sixthsummit/ship-core`). On Angular, forward `AbortSignal`, use `QUERY_STALE` tiers, and coalesce realtime invalidations through `createVisibilityGatedInvalidator` (`@sixthsummit/ship-angular/query`). Never import from `lib/` build outputs or hand-edit generated docs under `apps/docs/src/content/docs/` (edit canonical files in `docs/` and `angular/docs/`).
 9. **Tests & evidence:** Test direct executor behavior, HTTP/client parity, and real PostgreSQL rollback/isolation where applicable. Do not skip required checks or leave failing gates unexplained.
 
 ## Verification commands

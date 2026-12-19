@@ -31,20 +31,7 @@ import { publishedChannels } from "./application.js";
 import type { SessionDirectory } from "./auth.js";
 import type { PaymentEventSink, ReportNotifier } from "./effects.js";
 import { createCustomizedHttpApplication } from "./http.js";
-import {
-  createAttachmentLedger,
-  createCacheInvalidationOutbox,
-  createCredentialStore,
-  createIdempotencyStore,
-  createJobBackend,
-  createMailLedger,
-  createPaymentsOutbox,
-  createPortfolioUnitOfWork,
-  createRealtimePublicationOutbox,
-  createReportsOutbox,
-  createStoragePurgeOutbox,
-  createWebhookEventStore,
-} from "./repository.js";
+import { createCredentialStore, createCustomizedPostgresStack } from "./repository.js";
 import {
   authAuditEvents,
   authSessions,
@@ -96,32 +83,35 @@ describe("customized packed application", () => {
   /** Real time plus a test-controlled offset so dispatch and retention share one clock. */
   const clock = { offsetMs: 0, now: () => new Date(Date.now() + clock.offsetMs) };
   const storage = createInMemoryStorageAdapter({ now: () => clock.now() });
-  const infrastructure = () => ({
-    unitOfWork: createPortfolioUnitOfWork(database.db),
-    notifier,
-    outbox: createReportsOutbox(database.db),
-    idempotency: createIdempotencyStore(database.db),
-    cache: createInMemoryCacheBackend(),
-    cacheOutbox: createCacheInvalidationOutbox(database.db),
-    realtime,
-    realtimeOutbox: createRealtimePublicationOutbox(database.db),
-    paymentSink,
-    paymentsOutbox: createPaymentsOutbox(database.db),
-    webhookEvents: createWebhookEventStore(database.db),
-    webhookSecrets: { stripe: webhookSecret(stripeSecret), twilio: webhookSecret(twilioToken) },
-    clock: clock.now,
-    jobs: createInMemoryJobBackend(),
-    locks: createInMemoryLockProvider(),
-    storage,
-    attachmentLedger: createAttachmentLedger(database.db),
-    purgeOutbox: createStoragePurgeOutbox(database.db),
-    unattachedGraceMs: 60_000,
-    mailProvider,
-    mailLedger: createMailLedger(database.db),
-    scheduledTenants: ["acme"],
-    credentialStore: createCredentialStore(database.db),
-    authClients: createRequestClientRegistry(),
-  });
+  const infrastructure = () => {
+    const pg = createCustomizedPostgresStack(database.db, { clock: clock.now });
+    return {
+      unitOfWork: pg.unitOfWork,
+      notifier,
+      outbox: pg.outboxes.reports,
+      idempotency: pg.idempotency,
+      cache: createInMemoryCacheBackend(),
+      cacheOutbox: pg.outboxes.cache,
+      realtime,
+      realtimeOutbox: pg.outboxes.realtime,
+      paymentSink,
+      paymentsOutbox: pg.outboxes.payments,
+      webhookEvents: pg.webhookEvents,
+      webhookSecrets: { stripe: webhookSecret(stripeSecret), twilio: webhookSecret(twilioToken) },
+      clock: clock.now,
+      jobs: createInMemoryJobBackend(),
+      locks: createInMemoryLockProvider(),
+      storage,
+      attachmentLedger: pg.attachmentLedger,
+      purgeOutbox: pg.outboxes.storagePurge,
+      unattachedGraceMs: 60_000,
+      mailProvider,
+      mailLedger: pg.mailLedger,
+      scheduledTenants: ["acme"],
+      credentialStore: createCredentialStore(database.db),
+      authClients: createRequestClientRegistry(),
+    };
+  };
 
   beforeAll(async () => {
     database = await setupPostgresTestDb(portfolioSchema);
@@ -585,9 +575,10 @@ describe("customized packed application", () => {
   });
 
   it("retries a dead-lettered PostgreSQL job run and replays a receipt from the console over HTTP", async () => {
-    const jobs = createJobBackend(database.db, { pollIntervalMs: 25 });
+    const pg = createCustomizedPostgresStack(database.db, { jobPollIntervalMs: 25 });
+    const jobs = pg.jobs;
     const { application, http } = createCustomizedHttpApplication(
-      { ...infrastructure(), jobs, locks: jobs.lockProvider },
+      { ...infrastructure(), jobs, locks: pg.locks },
       sessions,
     );
     const runtime = await startJobRuntime(application, { backend: jobs, mode: "worker" });
@@ -797,27 +788,28 @@ describe("customized credential auth against PostgreSQL", () => {
 
   it("runs register, verify, sign-in, TOTP, recovery, revoke-all and the console audit panel on the auth tables", async () => {
     const store = createCredentialStore(database.db);
+    const pg = createCustomizedPostgresStack(database.db, { clock: clock.now });
     const infra = {
-      unitOfWork: createPortfolioUnitOfWork(database.db),
+      unitOfWork: pg.unitOfWork,
       notifier: { adapter: "recording", send: vi.fn(async () => undefined) },
-      outbox: createReportsOutbox(database.db),
-      idempotency: createIdempotencyStore(database.db),
+      outbox: pg.outboxes.reports,
+      idempotency: pg.idempotency,
       cache: createInMemoryCacheBackend(),
-      cacheOutbox: createCacheInvalidationOutbox(database.db),
+      cacheOutbox: pg.outboxes.cache,
       realtime: createInMemoryRealtimeBackend({ channels: publishedChannels }),
-      realtimeOutbox: createRealtimePublicationOutbox(database.db),
+      realtimeOutbox: pg.outboxes.realtime,
       paymentSink: { adapter: "recording", record: vi.fn(async () => undefined) },
-      paymentsOutbox: createPaymentsOutbox(database.db),
-      webhookEvents: createWebhookEventStore(database.db),
+      paymentsOutbox: pg.outboxes.payments,
+      webhookEvents: pg.webhookEvents,
       webhookSecrets: { stripe: webhookSecret("whsec_x"), twilio: webhookSecret("twilio-x") },
       clock: clock.now,
       jobs: createInMemoryJobBackend(),
       locks: createInMemoryLockProvider(),
       storage: createInMemoryStorageAdapter({ now: () => clock.now() }),
-      attachmentLedger: createAttachmentLedger(database.db),
-      purgeOutbox: createStoragePurgeOutbox(database.db),
+      attachmentLedger: pg.attachmentLedger,
+      purgeOutbox: pg.outboxes.storagePurge,
       mailProvider,
-      mailLedger: createMailLedger(database.db),
+      mailLedger: pg.mailLedger,
       credentialStore: store,
       authClients: createRequestClientRegistry(),
     };
@@ -978,31 +970,32 @@ describe("customized managed storage against PostgreSQL", () => {
   });
 
   function build() {
+    const pg = createCustomizedPostgresStack(database.db, { clock: clock.now });
     const infrastructure = {
-      unitOfWork: createPortfolioUnitOfWork(database.db),
+      unitOfWork: pg.unitOfWork,
       notifier: { adapter: "recording", send: vi.fn(async () => undefined) } as ReportNotifier,
-      outbox: createReportsOutbox(database.db),
-      idempotency: createIdempotencyStore(database.db),
+      outbox: pg.outboxes.reports,
+      idempotency: pg.idempotency,
       cache: createInMemoryCacheBackend(),
-      cacheOutbox: createCacheInvalidationOutbox(database.db),
+      cacheOutbox: pg.outboxes.cache,
       realtime: createInMemoryRealtimeBackend({ channels: publishedChannels }),
-      realtimeOutbox: createRealtimePublicationOutbox(database.db),
+      realtimeOutbox: pg.outboxes.realtime,
       paymentSink: {
         adapter: "recording",
         record: vi.fn(async () => undefined),
       } as PaymentEventSink,
-      paymentsOutbox: createPaymentsOutbox(database.db),
-      webhookEvents: createWebhookEventStore(database.db),
+      paymentsOutbox: pg.outboxes.payments,
+      webhookEvents: pg.webhookEvents,
       webhookSecrets: { stripe: webhookSecret("whsec_x"), twilio: webhookSecret("twilio") },
       clock: clock.now,
       jobs: createInMemoryJobBackend(),
       locks: createInMemoryLockProvider(),
       storage,
-      attachmentLedger: createAttachmentLedger(database.db),
-      purgeOutbox: createStoragePurgeOutbox(database.db),
+      attachmentLedger: pg.attachmentLedger,
+      purgeOutbox: pg.outboxes.storagePurge,
       unattachedGraceMs: 60_000,
       mailProvider: logMailProvider(),
-      mailLedger: createMailLedger(database.db),
+      mailLedger: pg.mailLedger,
       scheduledTenants: ["acme"],
     };
     const { application, http } = createCustomizedHttpApplication(infrastructure, sessions);
@@ -1124,31 +1117,32 @@ describe("customized rich text documents against PostgreSQL", () => {
   });
 
   function build() {
+    const pg = createCustomizedPostgresStack(database.db, { clock: clock.now });
     const infrastructure = {
-      unitOfWork: createPortfolioUnitOfWork(database.db),
+      unitOfWork: pg.unitOfWork,
       notifier: { adapter: "recording", send: vi.fn(async () => undefined) } as ReportNotifier,
-      outbox: createReportsOutbox(database.db),
-      idempotency: createIdempotencyStore(database.db),
+      outbox: pg.outboxes.reports,
+      idempotency: pg.idempotency,
       cache: createInMemoryCacheBackend(),
-      cacheOutbox: createCacheInvalidationOutbox(database.db),
+      cacheOutbox: pg.outboxes.cache,
       realtime: createInMemoryRealtimeBackend({ channels: publishedChannels }),
-      realtimeOutbox: createRealtimePublicationOutbox(database.db),
+      realtimeOutbox: pg.outboxes.realtime,
       paymentSink: {
         adapter: "recording",
         record: vi.fn(async () => undefined),
       } as PaymentEventSink,
-      paymentsOutbox: createPaymentsOutbox(database.db),
-      webhookEvents: createWebhookEventStore(database.db),
+      paymentsOutbox: pg.outboxes.payments,
+      webhookEvents: pg.webhookEvents,
       webhookSecrets: { stripe: webhookSecret("whsec_x"), twilio: webhookSecret("twilio") },
       clock: clock.now,
       jobs: createInMemoryJobBackend(),
       locks: createInMemoryLockProvider(),
       storage,
-      attachmentLedger: createAttachmentLedger(database.db),
-      purgeOutbox: createStoragePurgeOutbox(database.db),
+      attachmentLedger: pg.attachmentLedger,
+      purgeOutbox: pg.outboxes.storagePurge,
       unattachedGraceMs: 60_000,
       mailProvider: logMailProvider(),
-      mailLedger: createMailLedger(database.db),
+      mailLedger: pg.mailLedger,
       scheduledTenants: ["acme"],
     };
     const { application, http } = createCustomizedHttpApplication(infrastructure, sessions);

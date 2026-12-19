@@ -1,3 +1,4 @@
+import { QUERY_STALE } from './query-stale-tiers';
 import type { ShipQueryFreshness } from './ship-query-config';
 
 /** Validate defaults even when JavaScript callers bypass the restricted type. */
@@ -25,7 +26,7 @@ export function resolveShipQueryFreshness(
     }
   }
   const result: Required<ShipQueryFreshness> = {
-    staleTime: freshness?.staleTime ?? 30000,
+    staleTime: freshness?.staleTime ?? QUERY_STALE.DEFAULT,
     gcTime: freshness?.gcTime ?? 300000,
     refetchOnMount: freshness?.refetchOnMount ?? true,
     refetchOnWindowFocus: freshness?.refetchOnWindowFocus ?? true,

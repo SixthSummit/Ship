@@ -109,6 +109,8 @@ export {
 } from "./dependency.js";
 export type {
   ApplicationExecutor,
+  CreateExecutorOptions,
+  DevelopmentDiagnosticGuardOptions,
   FrameworkOperationFailure,
   OperationErrorPayload,
   OperationExecutionDiagnosticCode,
@@ -120,11 +122,14 @@ export type {
   OperationRunOptions,
   OperationStreamSink,
   OperationSuccessResult,
+  OutputValidationMismatchEvent,
+  OutputValidationMode,
   ValidationIssue,
 } from "./executor.js";
 export {
   checkOperationAccess,
   createExecutor,
+  isDevelopmentDiagnosticEnabled,
   OperationExecutionError,
   operationExecutionFailure,
 } from "./executor.js";

@@ -46,16 +46,16 @@
     {
       "name": "@sixthsummit/ship-angular/query (runtime)",
       "fileCount": 1,
-      "raw": 62167,
-      "gz": 12846,
-      "br": 10598
+      "raw": 66554,
+      "gz": 13804,
+      "br": 11419
     },
     {
       "name": "@sixthsummit/ship-angular/query (types)",
       "fileCount": 1,
-      "raw": 19633,
-      "gz": 4745,
-      "br": 4065
+      "raw": 20871,
+      "gz": 5126,
+      "br": 4386
     },
     {
       "name": "@sixthsummit/ship-angular/auth (runtime)",
@@ -255,8 +255,8 @@
     }
   ],
   "totals": {
-    "raw": 764537,
-    "gz": 184659,
-    "br": 157676
+    "raw": 770162,
+    "gz": 185998,
+    "br": 158818
   }
 }
