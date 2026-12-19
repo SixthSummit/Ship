@@ -16,7 +16,7 @@ import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { projectOpenApi } from "./openapi.js";
-import { contractSchema } from "./schema.js";
+import { contractSchema, isoDateString, isoDateTimeCodec, isoDateTimeString } from "./schema.js";
 
 describe("projectOpenApi", () => {
   it("documents the required Retry-After header on a declared 429", () => {
@@ -518,6 +518,67 @@ describe("projectOpenApi cache policy", () => {
     expect(operation?.["x-ship-cache"]).toMatchObject({
       scope: "public",
       cacheControl: "private, max-age=20",
+    });
+  });
+
+  it("projects composable Zod 4 date helpers into OpenAPI 3.1 without contractSchema wrappers", () => {
+    const schedule = defineOperation({
+      id: "accounts.schedule-event",
+      transport: http.post("/events"),
+      input: {
+        body: z.object({
+          scheduledAt: isoDateTimeCodec(),
+        }),
+      },
+      output: {
+        201: z.object({
+          recordedAt: isoDateTimeString(),
+          billingDate: isoDateString(),
+        }),
+      },
+      successStatus: 201,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: ({ input }) => ({
+        recordedAt: input.body.scheduledAt.toISOString(),
+        billingDate: input.body.scheduledAt.toISOString().slice(0, 10),
+      }),
+    });
+
+    const document = projectOpenApi(appWith(schedule), { title: "Events", version: "1.0.0" });
+    const post = (document.paths as Record<string, Record<string, Record<string, unknown>>>)[
+      "/events"
+    ]?.post;
+    expect(post?.requestBody).toMatchObject({
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            required: ["scheduledAt"],
+            properties: {
+              scheduledAt: { type: "string", format: "date-time" },
+            },
+          },
+        },
+      },
+    });
+    expect(post?.responses).toMatchObject({
+      201: {
+        content: {
+          "application/json; charset=UTF-8": {
+            schema: {
+              type: "object",
+              required: ["recordedAt", "billingDate"],
+              properties: {
+                recordedAt: { type: "string", format: "date-time" },
+                billingDate: { type: "string", format: "date" },
+              },
+            },
+          },
+        },
+      },
     });
   });
 });

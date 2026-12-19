@@ -23,8 +23,15 @@ import type {
   ChannelPayloadOf,
 } from "./application.js";
 import type { OperationClient } from "./client.js";
-import { contractSchema } from "./schema.js";
+import {
+  contractSchema,
+  isoDateString,
+  isoDateTimeCodec,
+  isoDateTimeString,
+  wireSchema,
+} from "./schema.js";
 import type { OperationStreamHandle } from "./stream.js";
+import type { ClientTypeContract } from "./type-contract.js";
 
 const accountNotFound = operationError({
   code: "ACCOUNT_NOT_FOUND",
@@ -315,3 +322,111 @@ const ids: ChannelIds[] = ["accounts.activity", "accounts.heartbeat", "accounts.
 void ids;
 const projected: ChannelPayloadOf<typeof activity> = { accountId: "a", version: 1 };
 void projected;
+
+// Composable Zod 4 wire/date helpers preserve exact input/output types inside z.object().
+{
+  const wireInput = z.object({
+    scheduledAt: isoDateTimeCodec(),
+    customTag: wireSchema(
+      z.string().transform((value) => value.trim()),
+      { type: "string" },
+    ),
+  });
+  const wireOutput = z.object({
+    recordedAt: isoDateTimeString(),
+    billingDate: isoDateString(),
+    label: wireSchema(z.string(), { type: "string" }),
+  });
+  const scheduleEvent = defineOperation({
+    id: "events.schedule",
+    transport: http.post("/events/schedule"),
+    input: { body: wireInput },
+    output: { 200: wireOutput },
+    successStatus: 200,
+    errors: [],
+    access: publicAccess(),
+    transaction: "none",
+    dependencies: {},
+    handler: ({ input }) => {
+      input.body.scheduledAt satisfies Date;
+      input.body.customTag satisfies string;
+      return {
+        recordedAt: input.body.scheduledAt.toISOString(),
+        billingDate: input.body.scheduledAt.toISOString().slice(0, 10),
+        label: input.body.customTag,
+      };
+    },
+  });
+  const wireApp = defineApp({
+    id: "wire-types",
+    modules: [
+      defineModule({
+        id: "events",
+        operations: [scheduleEvent],
+        providers: [],
+        imports: [],
+        exports: [],
+      }),
+    ],
+  });
+  type WireContract = ApplicationContractOf<typeof wireApp>;
+  type WireInput = WireContract["operations"]["events.schedule"]["input"]["body"];
+  type WireResult = WireContract["operations"]["events.schedule"]["result"];
+
+  const literalManifest = {
+    schemaVersion: 1,
+    appId: "wire-types",
+    operations: [
+      {
+        id: "events.schedule",
+        input: {
+          body: {
+            vendor: "zod",
+            jsonSchema: {
+              type: "object",
+              required: ["scheduledAt"],
+              properties: { scheduledAt: { type: "string", format: "date-time" } },
+            },
+          },
+        },
+        success: [
+          {
+            status: 200,
+            vendor: "zod",
+            jsonSchema: {
+              type: "object",
+              required: ["billingDate", "recordedAt"],
+              properties: {
+                recordedAt: { type: "string", format: "date-time" },
+                billingDate: { type: "string", format: "date" },
+              },
+            },
+          },
+        ],
+        errors: [],
+        access: { kind: "public" },
+        transport: { kind: "http" },
+      },
+    ],
+  } as const;
+  type ManifestContract = ClientTypeContract<typeof literalManifest>;
+
+  const verifyWireHelpers = (
+    wireCallInput: WireInput,
+    wireResult: WireResult,
+    manifestResult: ManifestContract["operations"]["events.schedule"]["result"],
+  ): void => {
+    wireCallInput.scheduledAt satisfies string;
+    wireCallInput.customTag satisfies string;
+    if (wireResult.ok) {
+      wireResult.data.recordedAt satisfies string;
+      wireResult.data.billingDate satisfies string;
+      wireResult.data.label satisfies string;
+    }
+    if (manifestResult.ok) {
+      manifestResult.data.recordedAt satisfies string;
+      manifestResult.data.billingDate satisfies string;
+    }
+  };
+  void verifyWireHelpers;
+}

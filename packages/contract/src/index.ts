@@ -12,7 +12,7 @@ export type {
   OperationResponseMetadata,
   OperationTypeContract,
 } from "./client.js";
-export { createHttpOperationClient, OperationClientError } from "./client.js";
+export { createHttpOperationClient, dateIsoCodec, OperationClientError } from "./client.js";
 export type {
   ClientContract,
   ClientContractAccess,
