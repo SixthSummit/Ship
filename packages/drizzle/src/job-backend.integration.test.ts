@@ -1,4 +1,4 @@
-import type { JobRuntimeDeclaration } from "@sixthsummit/ship-core";
+import type { JobRuntimeDeclaration } from "@sixthsummit/ship-jobs";
 import { jobBackendConformance } from "@sixthsummit/ship-testing/jobs-conformance";
 import { type PostgresTestDb, setupPostgresTestDb } from "@sixthsummit/ship-testing/postgres";
 import { eq } from "drizzle-orm";

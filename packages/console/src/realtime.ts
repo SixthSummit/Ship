@@ -1,12 +1,8 @@
-import type { AnyChannel, DependencyToken, RealtimePublishBackend } from "@sixthsummit/ship-core";
-import {
-  defineOperation,
-  dependency,
-  isRealtimeIntrospection,
-  isRealtimePublishBackend,
-  valueProvider,
-} from "@sixthsummit/ship-core";
+import type { DependencyToken } from "@sixthsummit/ship-core";
+import { defineOperation, dependency, valueProvider } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import type { AnyChannel, RealtimePublishBackend } from "@sixthsummit/ship-realtime";
+import { isRealtimeIntrospection, isRealtimePublishBackend } from "@sixthsummit/ship-realtime";
 import { z } from "zod";
 import type { ConsolePanelOptions } from "./jobs.js";
 import { consoleAccess } from "./permission.js";

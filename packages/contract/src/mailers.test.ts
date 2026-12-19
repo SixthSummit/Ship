@@ -1,4 +1,5 @@
-import { defineApp, defineMailer, defineModule } from "@sixthsummit/ship-core";
+import { defineApp, defineModule } from "@sixthsummit/ship-core";
+import { defineMailer, mailExtension, moduleMailers } from "@sixthsummit/ship-mail";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { fingerprintClientContract, projectClientContract } from "./project.js";
@@ -27,9 +28,10 @@ function application(withMailer: boolean) {
         providers: [],
         imports: [],
         exports: [],
-        ...(withMailer ? { mailers: [mailer] } : {}),
+        ...(withMailer ? { extensions: moduleMailers([mailer]) } : {}),
       }),
     ],
+    extensions: [mailExtension()],
   });
 }
 

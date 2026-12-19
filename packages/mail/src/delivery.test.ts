@@ -1,11 +1,5 @@
-import {
-  createExecutor,
-  defineMailer,
-  jsonValueSchema,
-  MAIL_ORIGINAL_TO_HEADER,
-  operationActor,
-  startJobRuntime,
-} from "@sixthsummit/ship-core";
+import { createExecutor, jsonValueSchema, operationActor } from "@sixthsummit/ship-core";
+import { readJobGraph, startJobRuntime } from "@sixthsummit/ship-jobs";
 import { runJobOnce } from "@sixthsummit/ship-testing/jobs";
 import { describe, expect, it, vi } from "vitest";
 import { accountsMailer, billingMailer, createFixtureApplication } from "./__fixtures__/app.js";
@@ -15,8 +9,10 @@ import {
   type MailDeliveryInput,
   type MailDeliveryOutput,
 } from "./delivery.js";
+import { readMailGraph } from "./extension.js";
 import { allowlistInterceptor } from "./interceptor.js";
 import { logMailProvider } from "./log.js";
+import { defineMailer, MAIL_ORIGINAL_TO_HEADER } from "./mail.js";
 import { createInMemoryMailLedger } from "./memory-ledger.js";
 
 const sender = operationActor({ id: "ops", permissions: ["accounts:write"] });
@@ -42,7 +38,7 @@ describe("defineMailDelivery", () => {
     expect(delivery).toMatchObject({ kind: "ship.mail-delivery", id: "mail.deliver" });
     expect(delivery.job.id).toBe("mail.deliver");
     expect(delivery.job.job.retry).toEqual(DEFAULT_MAIL_RETRY);
-    const node = app.graph.jobs.find((job) => job.id === "mail.deliver");
+    const node = readJobGraph(app.graph).find((job) => job.id === "mail.deliver");
     expect(node).toMatchObject({
       moduleId: "mail",
       trigger: { kind: "enqueue" },
@@ -51,12 +47,13 @@ describe("defineMailDelivery", () => {
       effects: ["ship.mail.provider"],
       operations: { enqueuedBy: ["accounts.send-welcome"] },
     });
-    expect(app.graph.mailers.map((mailer) => mailer.id)).toEqual([
+    expect(readMailGraph(app.graph).map((mailer) => mailer.id)).toEqual([
       "accounts.mailer",
       "billing.mailer",
     ]);
     expect(
-      app.graph.operations.find((operation) => operation.id === "accounts.send-welcome")?.job,
+      app.graph.operations.find((operation) => operation.id === "accounts.send-welcome")
+        ?.extensions?.["ship.jobs"],
     ).toEqual([{ role: "enqueue", jobId: "mail.deliver" }]);
   });
 
@@ -115,7 +112,7 @@ describe("MailSender", () => {
       },
     });
     const facade = (
-      delivery.dependency.adapt as (enqueuer: unknown) => {
+      delivery.dependency.meta.adapt as (enqueuer: unknown) => {
         send: (...args: unknown[]) => Promise<unknown>;
       }
     )({

@@ -324,6 +324,9 @@ importers:
       '@sixthsummit/ship-hono':
         specifier: workspace:*
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@sixthsummit/ship-mail':
         specifier: workspace:*
         version: link:../mail
@@ -359,8 +362,20 @@ importers:
         specifier: workspace:*
         version: link:../hono
 
+  packages/cache:
+    devDependencies:
+      '@sixthsummit/ship-core':
+        specifier: workspace:*
+        version: link:../kernel
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/cache-redis:
     devDependencies:
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
@@ -386,12 +401,21 @@ importers:
         specifier: ^4.20.3
         version: 4.23.13
     devDependencies:
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
       '@sixthsummit/ship-hono':
         specifier: workspace:^
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@sixthsummit/ship-realtime':
+        specifier: workspace:*
+        version: link:../realtime
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -404,9 +428,18 @@ importers:
       '@sixthsummit/ship-hono':
         specifier: workspace:*
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@sixthsummit/ship-realtime':
+        specifier: workspace:*
+        version: link:../realtime
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
+      '@sixthsummit/ship-webhooks':
+        specifier: workspace:*
+        version: link:../webhooks
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -420,12 +453,33 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
       '@sixthsummit/ship-hono':
         specifier: workspace:^
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@sixthsummit/ship-mail':
+        specifier: workspace:*
+        version: link:../mail
+      '@sixthsummit/ship-realtime':
+        specifier: workspace:*
+        version: link:../realtime
+      '@sixthsummit/ship-rich-text':
+        specifier: workspace:*
+        version: link:../rich-text
+      '@sixthsummit/ship-storage':
+        specifier: workspace:*
+        version: link:../storage
+      '@sixthsummit/ship-webhooks':
+        specifier: workspace:*
+        version: link:../webhooks
 
   packages/drizzle:
     dependencies:
@@ -436,15 +490,33 @@ importers:
       '@opentelemetry/sdk-metrics':
         specifier: ^3.0.0
         version: 3.0.0(@opentelemetry/api@1.10.0)
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
       '@sixthsummit/ship-hono':
         specifier: workspace:^
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@sixthsummit/ship-mail':
+        specifier: workspace:*
+        version: link:../mail
+      '@sixthsummit/ship-realtime':
+        specifier: workspace:*
+        version: link:../realtime
+      '@sixthsummit/ship-storage':
+        specifier: workspace:*
+        version: link:../storage
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
+      '@sixthsummit/ship-webhooks':
+        specifier: workspace:*
+        version: link:../webhooks
       '@types/pg':
         specifier: ^8.15.6
         version: 8.15.6
@@ -463,18 +535,33 @@ importers:
 
   packages/hono:
     devDependencies:
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
       '@sixthsummit/ship-webhooks':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../webhooks
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/jobs:
+    devDependencies:
+      '@sixthsummit/ship-core':
+        specifier: workspace:*
+        version: link:../kernel
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -497,6 +584,9 @@ importers:
       '@sixthsummit/ship-drizzle':
         specifier: workspace:^
         version: link:../drizzle
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
@@ -533,9 +623,9 @@ importers:
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
-      '@sixthsummit/ship-drizzle':
-        specifier: workspace:^
-        version: link:../drizzle
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
@@ -579,6 +669,9 @@ importers:
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
+      '@sixthsummit/ship-webhooks':
+        specifier: workspace:*
+        version: link:../webhooks
       pino:
         specifier: ^9.14.0
         version: 9.14.0
@@ -595,6 +688,18 @@ importers:
       '@types/web-push':
         specifier: ^3.6.4
         version: 3.6.4
+
+  packages/realtime:
+    devDependencies:
+      '@sixthsummit/ship-core':
+        specifier: workspace:*
+        version: link:../kernel
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/realtime-socketio:
     dependencies:
@@ -620,6 +725,12 @@ importers:
       '@sixthsummit/ship-hono':
         specifier: workspace:*
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@sixthsummit/ship-realtime':
+        specifier: workspace:*
+        version: link:../realtime
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
@@ -647,6 +758,9 @@ importers:
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
+      '@sixthsummit/ship-storage':
+        specifier: workspace:*
+        version: link:../storage
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
@@ -672,15 +786,18 @@ importers:
 
   packages/storage:
     devDependencies:
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
-      '@sixthsummit/ship-drizzle':
-        specifier: workspace:^
-        version: link:../drizzle
       '@sixthsummit/ship-hono':
         specifier: workspace:*
         version: link:../hono
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@sixthsummit/ship-testing':
         specifier: workspace:^
         version: link:../testing
@@ -712,9 +829,21 @@ importers:
         specifier: ^8.16.3
         version: 8.23.0
     devDependencies:
+      '@sixthsummit/ship-cache':
+        specifier: workspace:*
+        version: link:../cache
       '@sixthsummit/ship-core':
         specifier: workspace:*
         version: link:../kernel
+      '@sixthsummit/ship-jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@sixthsummit/ship-realtime':
+        specifier: workspace:*
+        version: link:../realtime
+      '@sixthsummit/ship-webhooks':
+        specifier: workspace:*
+        version: link:../webhooks
       '@types/pg':
         specifier: ^8.15.6
         version: 8.15.6

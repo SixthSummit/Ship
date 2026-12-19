@@ -1,23 +1,56 @@
 export type {
   AnyAttachment,
   Attachment,
+  AttachmentAttachInput,
   AttachmentCapability,
+  AttachmentCardinality,
+  AttachmentCompletionInput,
   AttachmentDefinition,
+  AttachmentDefinitionDiagnosticCode,
+  AttachmentDependencyToken,
+  AttachmentDetachInput,
+  AttachmentGraphNode,
   AttachmentIntent,
+  AttachmentIntentInput,
+  AttachmentIntentStatus,
   AttachmentLedger,
+  AttachmentLedgerHealth,
   AttachmentObject,
+  AttachmentObjectStatus,
   AttachmentPurge,
   AttachmentUrl,
   AttachmentVariant,
+  AttachmentVariantFit,
+  AttachmentVariantFormat,
+  AttachmentVariantName,
+  AttachmentVariantObject,
   AttachmentVariantResolution,
+  AttachmentVariants,
+  AttachmentVisibility,
   ScopedAttachmentCapability,
   StorageAdapter,
   StorageAdapterHealth,
   StorageObjectMeta,
   StorageSignedUpload,
   StorageSignUploadRequest,
-} from "@sixthsummit/ship-core";
-export { defineAttachment, STORAGE_MODULE_ID } from "@sixthsummit/ship-core";
+} from "./attachment.js";
+export {
+  attachmentAcceptsContentType,
+  attachmentForBinding,
+  DEFAULT_ATTACHMENT_INTENT_TTL_MS,
+  defineAttachment,
+  InvalidAttachmentDefinitionError,
+  isAttachment,
+  isAttachmentCapability,
+  isAttachmentDependencyToken,
+  isAttachmentLedger,
+  isStorageAdapter,
+  MAX_ATTACHMENT_COUNT,
+  moduleAttachmentsOf,
+  operationAttachmentsOf,
+  STORAGE_EXTENSION_ID,
+  STORAGE_MODULE_ID,
+} from "./attachment.js";
 export {
   AttachmentCapabilityError,
   type AttachmentCapabilityErrorCode,
@@ -25,6 +58,18 @@ export {
   type AttachmentVariantRuntime,
   createAttachmentCapability,
 } from "./capability.js";
+export type {
+  StorageModuleExtensionData,
+  StorageOperationExtensionData,
+} from "./extension.js";
+export {
+  moduleAttachments,
+  operationAttachments,
+  readModuleAttachments,
+  readOperationAttachments,
+  readStorageGraph,
+  storageExtension,
+} from "./extension.js";
 export {
   createPassthroughImageProcessor,
   createSharpImageProcessor,

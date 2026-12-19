@@ -4,31 +4,40 @@ import {
   totpCode,
   totpStep,
 } from "@sixthsummit/ship-auth-credentials";
+import {
+  cacheInvalidationOutbox,
+  readCacheResult,
+  readOperationCacheGraph,
+} from "@sixthsummit/ship-cache";
 import { CONSOLE_OPERATE_PERMISSION } from "@sixthsummit/ship-console";
 import { projectClientContract } from "@sixthsummit/ship-contract/project";
 import {
-  cacheInvalidationOutbox,
-  collectJobs,
   createExecutor,
-  defineRealtimePublicationOutbox,
-  MAIL_ORIGINAL_TO_HEADER,
   operationActor,
   providerActor,
-  REALTIME_PUBLICATION_OUTBOX_ID,
-  type RichTextDocument,
-  startJobRuntime,
   systemActor,
   type TenantScope,
   type UnitOfWork,
-  WEBHOOK_REPLAY_PERMISSION,
-  webhookSecret,
 } from "@sixthsummit/ship-core";
+import { collectJobs, readJobGraph, startJobRuntime } from "@sixthsummit/ship-jobs";
 import {
   allowlistInterceptor,
   createInMemoryMailLedger,
   logMailProvider,
+  MAIL_ORIGINAL_TO_HEADER,
+  readMailGraph,
 } from "@sixthsummit/ship-mail";
-import { defineStoragePurgeOutbox, STORAGE_PURGE_OUTBOX_ID } from "@sixthsummit/ship-storage";
+import {
+  defineRealtimePublicationOutbox,
+  REALTIME_PUBLICATION_OUTBOX_ID,
+  readRealtimeGraph,
+} from "@sixthsummit/ship-realtime";
+import { type RichTextDocument, readRichTextGraph } from "@sixthsummit/ship-rich-text";
+import {
+  defineStoragePurgeOutbox,
+  readStorageGraph,
+  STORAGE_PURGE_OUTBOX_ID,
+} from "@sixthsummit/ship-storage";
 import {
   collectPublishes,
   createInMemoryAttachmentLedger,
@@ -44,6 +53,7 @@ import {
   runJobOnce,
 } from "@sixthsummit/ship-testing";
 import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
+import { WEBHOOK_REPLAY_PERMISSION, webhookSecret } from "@sixthsummit/ship-webhooks";
 import { describe, expect, it, vi } from "vitest";
 import {
   type CustomizedInfrastructure,
@@ -288,12 +298,16 @@ describe("customized portfolio application", () => {
     expect(notify).toMatchObject({
       transaction: "none",
       effects: [{ id: "reports.notifier", delivery: "immediate" }],
-      publishes: ["reports.delivered"],
+      extensions: {
+        "ship.realtime": { publishes: ["reports.delivered"] },
+      },
     });
     expect(summary).toMatchObject({
       transaction: "read",
       effects: [],
-      publishes: [],
+    });
+    if (!summary) throw new Error("portfolio.summary missing from graph");
+    expect(readOperationCacheGraph(summary)).toMatchObject({
       cache: {
         ttlMs: 30_000,
         scope: "tenant",
@@ -320,7 +334,7 @@ describe("customized portfolio application", () => {
         },
       },
     );
-    expect(graph.channels).toEqual([
+    expect(readRealtimeGraph(graph)).toEqual([
       expect.objectContaining({
         id: "portfolio.activity",
         moduleId: "portfolio",
@@ -386,11 +400,14 @@ describe("customized portfolio application", () => {
       transaction: "write",
       idempotency: { windowMs: 24 * 60 * 60 * 1000, storeId: "platform.idempotency" },
       outbox: [{ id: "reports.outbox", role: "writer" }],
-      invalidates: [PORTFOLIO_SUMMARY_TAG],
-      publishes: ["reports.requested"],
-      publicationDelivery: "outbox",
+      extensions: {
+        "ship.cache": { invalidates: [PORTFOLIO_SUMMARY_TAG] },
+        "ship.realtime": { publishes: ["reports.requested"], publicationDelivery: "outbox" },
+      },
     });
-    expect(notify).toMatchObject({ publicationDelivery: "immediate" });
+    expect(notify).toMatchObject({
+      extensions: { "ship.realtime": { publicationDelivery: "immediate" } },
+    });
     expect(
       graph.outboxes.find((outbox) => outbox.id === REALTIME_PUBLICATION_OUTBOX_ID),
     ).toMatchObject({
@@ -573,9 +590,12 @@ describe("customized portfolio application", () => {
       { requestId: "summary-3", actor: other },
     );
 
-    expect(miss).toMatchObject({ ok: true, cache: "miss" });
-    expect(hit).toMatchObject({ ok: true, cache: "hit" });
-    expect(otherTenant).toMatchObject({ ok: true, cache: "miss" });
+    expect(miss.ok).toBe(true);
+    expect(hit.ok).toBe(true);
+    expect(otherTenant.ok).toBe(true);
+    if (miss.ok) expect(readCacheResult(miss)?.status).toBe("miss");
+    if (hit.ok) expect(readCacheResult(hit)?.status).toBe("hit");
+    if (otherTenant.ok) expect(readCacheResult(otherTenant)?.status).toBe("miss");
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 
@@ -608,7 +628,7 @@ describe("customized portfolio application", () => {
     // Invalidation is eventual: the entry survives until the dispatcher runs.
     await expect(
       executor.run("portfolio.summary", { params: { tenantId: "acme" }, query }, { actor: acme }),
-    ).resolves.toMatchObject({ cache: "hit" });
+    ).resolves.toMatchObject({ extensions: { "ship.cache": { status: "hit" } } });
 
     await expect(drainOutbox(executor, cacheInvalidationOutbox)).resolves.toMatchObject({
       claimed: 1,
@@ -617,7 +637,7 @@ describe("customized portfolio application", () => {
     expect(infrastructure.cache.size()).toBe(0);
     await expect(
       executor.run("portfolio.summary", { params: { tenantId: "acme" }, query }, { actor: acme }),
-    ).resolves.toMatchObject({ cache: "miss" });
+    ).resolves.toMatchObject({ extensions: { "ship.cache": { status: "miss" } } });
   });
 
   it("projects both webhooks with provider, body policy, idempotency window and guarantees", () => {
@@ -747,8 +767,9 @@ describe("customized portfolio application", () => {
 describe("customized declared jobs", () => {
   it("projects both jobs, the cleanup sweep and the management operations into the graph", () => {
     const graph = createCustomizedApplication(fixtureInfrastructure()).graph;
+    const jobs = readJobGraph(graph);
     expect(
-      graph.jobs.map((job) => [job.id, job.trigger.kind, job.concurrency.mode, job.enqueues]),
+      jobs.map((job) => [job.id, job.trigger.kind, job.concurrency.mode, job.enqueues]),
     ).toEqual([
       ["jobs.cleanup", "schedule", "single-runner", []],
       ["mail.deliver", "enqueue", "parallel", []],
@@ -757,7 +778,7 @@ describe("customized declared jobs", () => {
       ["ship-storage.generate-variant", "enqueue", "parallel", []],
       ["ship-storage.sweep", "interval", "single-runner", []],
     ]);
-    expect(graph.jobs.find((job) => job.id === "reports.deliver")).toMatchObject({
+    expect(jobs.find((job) => job.id === "reports.deliver")).toMatchObject({
       transaction: "write",
       concurrency: { keyed: true, max: 4 },
       operations: { enqueuedBy: ["reports.digest"] },
@@ -1030,7 +1051,7 @@ describe("customized legacy bridge", () => {
       },
     });
     const graph = createCustomizedApplication(fixtureInfrastructure()).graph;
-    expect(graph.channels.map((channel) => channel.payload)).toEqual([
+    expect(readRealtimeGraph(graph).map((channel) => channel.payload)).toEqual([
       { vendor: "zod", projectable: true },
       { vendor: "zod", projectable: true },
       { vendor: "zod", projectable: true },
@@ -1260,7 +1281,7 @@ describe("managed storage", () => {
 
   it("projects the attachment policy into the graph and the client contract without provider detail", () => {
     const application = createCustomizedApplication(fixtureInfrastructure());
-    expect(application.graph.attachments).toEqual([
+    expect(readStorageGraph(application.graph)).toEqual([
       // Embedded document images are bound by the rich text capability, never by an operation directly.
       expect.objectContaining({
         id: "portfolio.document-image",
@@ -1437,7 +1458,7 @@ describe("customized transactional mail", () => {
 
   it("projects the mailer, the delivery job and message names only into graph and contract", () => {
     const app = createCustomizedApplication(fixtureInfrastructure());
-    expect(app.graph.mailers).toEqual([
+    expect(readMailGraph(app.graph)).toEqual([
       {
         id: "auth.mailer",
         moduleId: "auth",
@@ -1457,7 +1478,7 @@ describe("customized transactional mail", () => {
         messages: ["digestReady"],
       },
     ]);
-    expect(app.graph.jobs.find((job) => job.id === "mail.deliver")).toMatchObject({
+    expect(readJobGraph(app.graph).find((job) => job.id === "mail.deliver")).toMatchObject({
       moduleId: "mail",
       trigger: { kind: "enqueue" },
       effects: ["ship.mail.provider"],
@@ -1873,7 +1894,7 @@ describe("rich text documents", () => {
 
   it("projects the field, its attachment and the extension specs into the graph and the contract", () => {
     const application = createCustomizedApplication(fixtureInfrastructure());
-    expect(application.graph.richText).toEqual([
+    expect(readRichTextGraph(application.graph)).toEqual([
       {
         id: "portfolio.document-body",
         moduleId: "portfolio",

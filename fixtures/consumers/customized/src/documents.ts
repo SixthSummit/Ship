@@ -1,9 +1,6 @@
 import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
-  defineAttachment,
   defineOperation,
-  defineRichText,
-  defineRichTextExtension,
   type OperationContext,
   type OperationErrorDefinition,
   objectSchema,
@@ -16,10 +13,13 @@ import {
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
 import {
+  defineRichText,
+  defineRichTextExtension,
   RichTextCapabilityError,
   richTextDocumentSchema,
   richTextIssuesSchema,
 } from "@sixthsummit/ship-rich-text";
+import { defineAttachment } from "@sixthsummit/ship-storage";
 import { z } from "zod";
 import type { PortfolioCapabilities } from "./repository.js";
 

@@ -1,4 +1,4 @@
-import type { LockLease, LockProvider } from "@sixthsummit/ship-core";
+import type { LockLease, LockProvider } from "@sixthsummit/ship-jobs";
 import type { Redis } from "ioredis";
 
 const RELEASE_SCRIPT = `

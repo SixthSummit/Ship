@@ -6,7 +6,7 @@ import type {
   WebhookEventQuery,
   WebhookEventStore,
   WebhookVerifier,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-webhooks";
 import {
   bytesToHex,
   constantTimeEqual,
@@ -16,7 +16,7 @@ import {
   isWithinTolerance,
   unixSecondsToDate,
   utf8Bytes,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-webhooks";
 import type { InMemoryIdempotencyStore, InMemoryOutbox } from "./outbox.js";
 
 /**

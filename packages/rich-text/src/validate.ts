@@ -10,7 +10,7 @@ import type {
   RichTextNode,
   RichTextSanitization,
   RichTextValidation,
-} from "@sixthsummit/ship-core";
+} from "./rich-text.js";
 import {
   type CompiledNode,
   type CompiledRichTextSchema,

@@ -1,7 +1,5 @@
 import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
-  defineJob,
-  jobDependency,
   type OperationContextForAccess,
   type OperationErrorDefinition,
   outboxDependency,
@@ -9,6 +7,7 @@ import {
   type TenantScope,
   unitOfWorkDependency,
 } from "@sixthsummit/ship-core";
+import { defineJob, jobDependency } from "@sixthsummit/ship-jobs";
 import { z } from "zod";
 import { reportsOutbox } from "./outbox.js";
 import type { PortfolioCapabilities } from "./repository.js";

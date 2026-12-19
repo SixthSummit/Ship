@@ -1,16 +1,16 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
 import {
   bytesToHex,
   concatBytes,
   constantTimeEqual,
-  defineWebhookVerifier,
   hexToBytes,
   hmac,
   isWithinTolerance,
   unixSecondsToDate,
   utf8Bytes,
   utf8Text,
-} from "@sixthsummit/ship-core";
+} from "./webhook-crypto.js";
 
 /**
  * Slack: `X-Slack-Signature: v0=<hex>` with `X-Slack-Request-Timestamp`,

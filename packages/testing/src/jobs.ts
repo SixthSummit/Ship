@@ -2,6 +2,12 @@ import type {
   AnyModule,
   ApplicationExecutor,
   CompiledApplication,
+  OperationActor,
+  OperationExecutionResult,
+  OperationId,
+} from "@sixthsummit/ship-core";
+import { backoffDelay, createExecutor, systemActor } from "@sixthsummit/ship-core";
+import type {
   JobAttemptFailure,
   JobBackend,
   JobCleanupResult,
@@ -22,17 +28,8 @@ import type {
   JobWorkerMode,
   LockLease,
   LockProvider,
-  OperationActor,
-  OperationExecutionResult,
-  OperationId,
-} from "@sixthsummit/ship-core";
-import {
-  backoffDelay,
-  createExecutor,
-  DEFAULT_JOB_RETENTION,
-  JOB_INPUT_LOCATION,
-  systemActor,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
+import { DEFAULT_JOB_RETENTION, JOB_INPUT_LOCATION } from "@sixthsummit/ship-jobs";
 
 // ---------------------------------------------------------------------------
 // In-memory lock provider

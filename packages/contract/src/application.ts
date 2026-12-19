@@ -1,6 +1,5 @@
 /** Backend-only type projection from a compiled app to the neutral client seam. */
 import type {
-  AnyChannel,
   AnyModule,
   CompiledApplication,
   InferSchemaOutput,
@@ -10,6 +9,20 @@ import type {
   ProjectableRuntimeSchema,
   RuntimeSchema,
 } from "@sixthsummit/ship-core";
+
+interface ChannelLike {
+  readonly id: string;
+  readonly scope: "actor" | "tenant" | "resource";
+  readonly payload: RuntimeSchema;
+  readonly presence: boolean;
+}
+
+interface AttachmentLike {
+  readonly id: string;
+  readonly cardinality: "single" | "many";
+  readonly visibility: "private" | "public";
+  readonly variants: Readonly<Record<string, unknown>>;
+}
 
 type OperationFromApp<
   TApp extends CompiledApplication<string, readonly AnyModule[]>,
@@ -70,19 +83,31 @@ export interface ChannelPayloadNotProjectable<TChannelId extends string = string
 /** Zod v4 schemas expose `_zod`; the manifest projects them without declared metadata. */
 type NativelyProjectedSchema = RuntimeSchema & { readonly _zod: unknown };
 
-export type ChannelPayloadOf<TChannel extends AnyChannel> = TChannel["payload"] extends
+export type ChannelPayloadOf<TChannel extends ChannelLike> = TChannel["payload"] extends
   | ProjectableRuntimeSchema
   | NativelyProjectedSchema
   ? InferSchemaOutput<TChannel["payload"]>
   : ChannelPayloadNotProjectable<TChannel["id"]>;
 
 type ChannelUnion<TApp extends CompiledApplication<string, readonly AnyModule[]>> =
-  TApp["modules"][number]["channels"][number];
+  TApp["modules"][number] extends infer TModule
+    ? TModule extends {
+        readonly extensions?: {
+          readonly "ship.realtime"?: { readonly channels: readonly (infer TChannel)[] };
+        };
+      }
+      ? TChannel extends ChannelLike
+        ? TChannel
+        : never
+      : never
+    : never;
 
 /** Every declared channel keyed by id, mirroring `ClientContract["channels"]` with payload types. */
 export type ApplicationChannelsOf<TApp extends CompiledApplication<string, readonly AnyModule[]>> =
   {
-    readonly [TChannel in ChannelUnion<TApp> as TChannel["id"]]: {
+    readonly [TChannel in ChannelUnion<TApp> as string extends TChannel["id"]
+      ? never
+      : TChannel["id"]]: {
       readonly scope: TChannel["scope"];
       readonly payload: ChannelPayloadOf<TChannel>;
       readonly presence: TChannel["presence"];
@@ -90,7 +115,17 @@ export type ApplicationChannelsOf<TApp extends CompiledApplication<string, reado
   };
 
 type AttachmentUnion<TApp extends CompiledApplication<string, readonly AnyModule[]>> =
-  TApp["modules"][number]["attachments"][number];
+  TApp["modules"][number] extends infer TModule
+    ? TModule extends {
+        readonly extensions?: {
+          readonly "ship.storage"?: { readonly attachments: readonly (infer TAttachment)[] };
+        };
+      }
+      ? TAttachment extends AttachmentLike
+        ? TAttachment
+        : never
+      : never
+    : never;
 
 /**
  * Every declared attachment keyed by id, mirroring `ClientContract["attachments"]`.

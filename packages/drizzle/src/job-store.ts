@@ -9,7 +9,7 @@ import type {
   JobRunStatus,
   JobScheduleState,
   JobScheduleTrigger,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import {
   and,
   asc,

@@ -26,9 +26,11 @@
     "test:coverage": "vitest run --root ../.. packages/cache-redis/src --coverage"
   },
   "peerDependencies": {
+    "@sixthsummit/ship-cache": "workspace:^",
     "@sixthsummit/ship-core": "workspace:^"
   },
   "devDependencies": {
+    "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "ioredis": "^5.10.1",

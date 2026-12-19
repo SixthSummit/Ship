@@ -1,5 +1,5 @@
-import type { CacheBackend, CacheStoreOptions } from "@sixthsummit/ship-core";
-import { createSingleFlight } from "@sixthsummit/ship-core";
+import type { CacheBackend, CacheStoreOptions } from "@sixthsummit/ship-cache";
+import { createSingleFlight } from "@sixthsummit/ship-cache";
 
 /**
  * In-process cache backend for tests and single-process development.

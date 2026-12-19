@@ -5,7 +5,7 @@ import type {
   MailLedgerQuery,
   MailSendRecord,
   MailSendStatus,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-mail";
 import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";

@@ -1,9 +1,9 @@
 import type { Attributes, Counter, Histogram, Meter, UpDownCounter } from "@opentelemetry/api";
+import { getFrameworkMeter } from "@sixthsummit/ship-observability-otel/metrics";
 import type {
   RealtimePublicationRunnerObserver,
   RealtimePublicationRunnerPass,
-} from "@sixthsummit/ship-core";
-import { getFrameworkMeter } from "@sixthsummit/ship-observability-otel/metrics";
+} from "@sixthsummit/ship-realtime";
 
 export const METER_NAME = "@sixthsummit/ship-realtime-socketio";
 

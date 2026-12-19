@@ -1,6 +1,6 @@
-import { utf8Bytes } from "@sixthsummit/ship-core";
 import { describe, expect, it } from "vitest";
 import { GITHUB_SIGNATURE_HEADER, githubSignatureHeader, githubWebhookVerifier } from "./github.js";
+import { utf8Bytes } from "./webhook-crypto.js";
 
 const secret = "gh_fixture_secret";
 const body = utf8Bytes('{"action":"opened","number":1}');

@@ -1,15 +1,15 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
 import {
   base64ToBytes,
   bytesToBase64,
   concatBytes,
   constantTimeEqual,
-  defineWebhookVerifier,
   hmac,
   isWithinTolerance,
   unixSecondsToDate,
   utf8Bytes,
-} from "@sixthsummit/ship-core";
+} from "./webhook-crypto.js";
 
 /**
  * Resend delivers through Svix (the Standard Webhooks scheme): `svix-id`,

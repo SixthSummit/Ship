@@ -1,21 +1,50 @@
 import type {
   AnyModule,
   AnyOperation,
-  AnyWebhook,
   ApplicationExecutor,
   CompiledApplication,
   OperationFailureResult,
+} from "@sixthsummit/ship-core";
+import { OperationExecutionError, providerActor } from "@sixthsummit/ship-core";
+import type {
+  AnyWebhook,
   WebhookObserver,
   WebhookReceiptOutcome,
   WebhookVerification,
-} from "@sixthsummit/ship-core";
-import {
-  bytesToHex,
-  digest,
-  isWebhookVerification,
-  OperationExecutionError,
-  providerActor,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-webhooks";
+
+const VERIFICATION_FAILURE_REASONS = new Set([
+  "missing-signature",
+  "malformed-signature",
+  "signature-mismatch",
+  "timestamp-missing",
+  "timestamp-stale",
+  "unsupported-request",
+]);
+
+function isWebhookVerification(value: unknown): value is WebhookVerification {
+  if (typeof value !== "object" || value === null) return false;
+  const ok = Reflect.get(value, "ok");
+  if (ok === true) {
+    const eventId = Reflect.get(value, "eventId");
+    const timestamp = Reflect.get(value, "timestamp");
+    return (
+      (eventId === undefined || typeof eventId === "string") &&
+      (timestamp === undefined || timestamp instanceof Date)
+    );
+  }
+  return ok === false && VERIFICATION_FAILURE_REASONS.has(String(Reflect.get(value, "reason")));
+}
+
+async function sha256Hex(rawBody: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(rawBody.byteLength);
+  copy.set(rawBody);
+  const hashed = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", copy.buffer));
+  let hex = "";
+  for (const byte of hashed) hex += byte.toString(16).padStart(2, "0");
+  return hex;
+}
+
 import type { Context } from "hono";
 import {
   assertAllowedContentType,
@@ -229,7 +258,7 @@ export function createWebhookRoute(
         verified: Object.freeze({
           ...(verified.eventId ? { eventId: verified.eventId } : {}),
           ...(verified.timestamp ? { timestamp: verified.timestamp.toISOString() } : {}),
-          bodyDigest: bytesToHex(await digest("SHA-256", rawBody)),
+          bodyDigest: await sha256Hex(rawBody),
         }),
       });
 

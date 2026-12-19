@@ -1,13 +1,12 @@
+import { idempotencyStoreDependency, type UnitOfWorkDependencyToken } from "@sixthsummit/ship-core";
 import {
   defineWebhook,
   defineWebhookCleanup,
   defineWebhookReplay,
-  idempotencyStoreDependency,
-  type UnitOfWorkDependencyToken,
   type WebhookSecretSource,
   webhookEventStoreDependency,
   webhookVerifierToken,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-webhooks";
 import { stripeWebhookVerifier } from "@sixthsummit/ship-webhooks/stripe";
 import { twilioWebhookVerifier } from "@sixthsummit/ship-webhooks/twilio";
 import { paymentsOutbox } from "./outbox.js";

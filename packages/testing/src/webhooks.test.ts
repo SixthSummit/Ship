@@ -1,10 +1,5 @@
-import {
-  defineOutbox,
-  effectDependency,
-  outboxIntent,
-  webhookSecret,
-  webhookVerifierToken,
-} from "@sixthsummit/ship-core";
+import { defineOutbox, effectDependency, outboxIntent } from "@sixthsummit/ship-core";
+import { webhookSecret, webhookVerifierToken } from "@sixthsummit/ship-webhooks";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createInMemoryIdempotencyStore, createInMemoryOutbox } from "./outbox.js";

@@ -1,4 +1,4 @@
-import type { RichTextIssue } from "@sixthsummit/ship-core";
+import type { RichTextIssue } from "./rich-text.js";
 
 export type RichTextCapabilityErrorCode =
   | "SHIP_RICH_TEXT_INVALID"

@@ -7,16 +7,19 @@ import {
 import {
   createExecutor,
   defineApp,
-  defineJob,
-  defineJobManagement,
   defineModule,
   humanActor,
+  valueProvider,
+} from "@sixthsummit/ship-core";
+import {
+  defineJob,
+  defineJobManagement,
   JOBS_MANAGE_PERMISSION,
   type JobRuntime,
   jobBackendDependency,
+  jobsExtension,
   startJobRuntime,
-  valueProvider,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import { jobBackendConformance } from "@sixthsummit/ship-testing/jobs-conformance";
 import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -283,6 +286,7 @@ describe("BullMQ backpressure", () => {
     const bullmq = backend({ prefix, maxInFlight: 10 });
     const app = defineApp({
       id: "burst",
+      extensions: [jobsExtension()],
       modules: [
         defineModule({
           id: "bp",
@@ -327,6 +331,7 @@ describe("BullMQ dead-letter management through the executor", () => {
     const bullmq = backend({ prefix });
     const app = defineApp({
       id: "dead-letter",
+      extensions: [jobsExtension()],
       modules: [
         defineModule({
           id: "dl",
@@ -467,6 +472,7 @@ describe("BullMQ OpenTelemetry metrics", () => {
     const bullmq = backend({ meterProvider });
     const app = defineApp({
       id: "metrics",
+      extensions: [jobsExtension()],
       modules: [
         defineModule({
           id: "metrics",

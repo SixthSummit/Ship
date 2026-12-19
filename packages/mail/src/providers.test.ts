@@ -1,4 +1,3 @@
-import type { MailSendRequest } from "@sixthsummit/ship-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   conformanceRequest,
@@ -6,6 +5,7 @@ import {
   mailProviderConformance,
 } from "./conformance.js";
 import { logMailProvider } from "./log.js";
+import type { MailSendRequest } from "./mail.js";
 import { createInMemoryMailLedger } from "./memory-ledger.js";
 import { RESEND_API_URL, resendMailProvider } from "./resend.js";
 

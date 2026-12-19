@@ -7,7 +7,7 @@ import type {
   StorageObjectMeta,
   StorageSignedUpload,
   StorageSignUploadRequest,
-} from "@sixthsummit/ship-core";
+} from "./attachment.js";
 
 const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/u;
 const META_SUFFIX = ".ship-meta.json";

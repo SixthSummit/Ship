@@ -1,5 +1,5 @@
-import type { CacheBackend, CacheBackendHealth, CacheStoreOptions } from "@sixthsummit/ship-core";
-import { createSingleFlight } from "@sixthsummit/ship-core";
+import type { CacheBackend, CacheBackendHealth, CacheStoreOptions } from "@sixthsummit/ship-cache";
+import { createSingleFlight } from "@sixthsummit/ship-cache";
 
 /**
  * The Redis surface this adapter touches. Any client implementing it works:

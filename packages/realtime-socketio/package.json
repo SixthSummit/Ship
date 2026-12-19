@@ -33,6 +33,7 @@
   "peerDependencies": {
     "@sixthsummit/ship-core": "workspace:^",
     "@sixthsummit/ship-hono": "workspace:^",
+    "@sixthsummit/ship-realtime": "workspace:^",
     "ioredis": "^5.11.1"
   },
   "devDependencies": {
@@ -40,6 +41,8 @@
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-drizzle": "workspace:^",
     "@sixthsummit/ship-hono": "workspace:*",
+    "@sixthsummit/ship-jobs": "workspace:*",
+    "@sixthsummit/ship-realtime": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "drizzle-orm": "^0.45.2",
     "ioredis": "^5.11.1",

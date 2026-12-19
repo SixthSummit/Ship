@@ -1,6 +1,12 @@
 import { permission, systemAccess } from "./access.js";
-import type { DependencyBindings, DependencyToken, EffectDependencyToken } from "./dependency.js";
-import { isEffectDependencyToken } from "./dependency.js";
+import type {
+  DependencyBindings,
+  DependencyToken,
+  EffectDependencyToken,
+  ExtensionDependencyToken,
+} from "./dependency.js";
+import { isEffectDependencyToken, isExtensionDependencyToken } from "./dependency.js";
+import type { ExtensionDeclarations } from "./extension.js";
 import {
   arraySchema,
   integerSchema,
@@ -12,8 +18,6 @@ import {
 import type { AnyOperation, OperationContext } from "./operation.js";
 import { defineOperation } from "./operation.js";
 import { operationError, operationFailure } from "./operation-error.js";
-import type { AnyChannel } from "./realtime.js";
-import { channelForPublication, isChannelPublicationToken } from "./realtime.js";
 import type { InferSchemaInput, InferSchemaOutput, RuntimeSchema, SchemaResult } from "./schema.js";
 import { isRuntimeSchema } from "./schema.js";
 
@@ -40,9 +44,13 @@ export interface OutboxPerformArguments<TEffect, TPayload> {
   readonly context: OperationContext;
 }
 
+export type OutboxIntentEffectToken<TValue = unknown> =
+  | EffectDependencyToken<TValue>
+  | ExtensionDependencyToken<unknown, TValue>;
+
 export interface OutboxIntentDefinition<
   TPayload extends RuntimeSchema = RuntimeSchema,
-  TEffect extends EffectDependencyToken = EffectDependencyToken,
+  TEffect extends OutboxIntentEffectToken = OutboxIntentEffectToken,
 > {
   readonly payload: TPayload;
   /** The single declared effect this intent performs when dispatched. */
@@ -50,7 +58,11 @@ export interface OutboxIntentDefinition<
   /** Consumer-owned meaning: how the effect provider performs this payload. */
   readonly perform: (
     arguments_: OutboxPerformArguments<
-      TEffect extends EffectDependencyToken<infer TValue> ? TValue : never,
+      TEffect extends EffectDependencyToken<infer TValue>
+        ? TValue
+        : TEffect extends ExtensionDependencyToken<unknown, infer TResolved>
+          ? TResolved
+          : never,
       InferSchemaOutput<TPayload>
     >,
   ) => void | Promise<void>;
@@ -59,7 +71,7 @@ export interface OutboxIntentDefinition<
 /** Runtime shape of any intent; `perform` is intentionally contravariant-safe. */
 export interface AnyOutboxIntent {
   readonly payload: RuntimeSchema;
-  readonly effect: EffectDependencyToken;
+  readonly effect: OutboxIntentEffectToken;
   readonly perform: (arguments_: never) => void | Promise<void>;
 }
 
@@ -69,7 +81,10 @@ export type OutboxIntentDefinitions = Readonly<Record<string, AnyOutboxIntent>>;
  * Declares one intent with inferred payload and effect types so `perform`
  * receives a typed effect provider and payload.
  */
-export function outboxIntent<TPayload extends RuntimeSchema, TEffect extends EffectDependencyToken>(
+export function outboxIntent<
+  TPayload extends RuntimeSchema,
+  TEffect extends OutboxIntentEffectToken,
+>(
   definition: OutboxIntentDefinition<TPayload, TEffect>,
 ): OutboxIntentDefinition<TPayload, TEffect> {
   return Object.freeze({
@@ -538,6 +553,7 @@ export type OutboxOperationRole =
       readonly roundsPerSecond?: number;
     }
   | { readonly role: "cleanup"; readonly outboxId: string }
+  | { readonly role: "cleanup-batch"; readonly outboxIds: readonly string[] }
   | {
       readonly role: "management";
       readonly outboxId: string;
@@ -549,6 +565,17 @@ const outboxOperationRoles = new WeakMap<object, OutboxOperationRole>();
 /** Identifies framework-generated outbox operations for graph projection and diagnostics. */
 export function describeOutboxOperation(operation: AnyOperation): OutboxOperationRole | undefined {
   return outboxOperationRoles.get(operation);
+}
+
+/** Registers a batch cleanup operation that sweeps multiple outboxes through their backend tokens. */
+export function registerOutboxCleanupOperation(
+  operation: AnyOperation,
+  outboxIds: readonly string[],
+): void {
+  outboxOperationRoles.set(
+    operation,
+    Object.freeze({ role: "cleanup-batch", outboxIds: Object.freeze([...outboxIds].sort()) }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -581,6 +608,8 @@ export interface OutboxDispatcherOptions<TIntents extends OutboxIntentDefinition
   readonly intents?: readonly Extract<keyof TIntents, string>[];
   /** Injectable clock for deterministic tests. */
   readonly clock?: () => Date;
+  /** Optional extension declarations forwarded onto the generated dispatch operation. */
+  readonly extensions?: ExtensionDeclarations;
 }
 
 export interface OutboxDispatchResult {
@@ -686,7 +715,7 @@ export function defineOutboxDispatcher<
     transaction: "none",
     dependencies: { outbox: outbox.backend, ...effectBindings.dependencies },
     effects: effectBindings.effects,
-    publishes: effectBindings.publishes,
+    ...(options.extensions ? { extensions: options.extensions } : {}),
     handler: async ({ services, context }) => {
       const backend = services.outbox;
       if (!backend.claimUnknownDue && !coversAllIntents) {
@@ -956,15 +985,12 @@ function bindEffects(
 ): {
   readonly dependencies: DependencyBindings;
   readonly effects: readonly EffectDependencyToken[];
-  /** Channel publication tokens are declared as publishes, never as effects. */
-  readonly publishes: readonly AnyChannel[];
   readonly nameByEffectId: ReadonlyMap<string, string>;
 } {
   const dependencies: Record<string, DependencyToken> = {};
   const effects: EffectDependencyToken[] = [];
-  const publishes: AnyChannel[] = [];
   const nameByEffectId = new Map<string, string>();
-  const tokens = new Map<string, EffectDependencyToken>();
+  const tokens = new Map<string, OutboxIntentEffectToken>();
   for (const intentId of intentIds) {
     const intent = outbox.intents[intentId] as AnyOutboxIntent;
     tokens.set(intent.effect.id, intent.effect);
@@ -981,15 +1007,12 @@ function bindEffects(
       );
     }
     dependencies[name] = token;
-    const channel = isChannelPublicationToken(token) ? channelForPublication(token) : undefined;
-    if (channel) publishes.push(channel);
-    else effects.push(token);
+    if (isEffectDependencyToken(token)) effects.push(token);
     nameByEffectId.set(effectId, name);
   }
   return {
     dependencies: Object.freeze(dependencies),
     effects: Object.freeze(effects),
-    publishes: Object.freeze(publishes),
     nameByEffectId,
   };
 }
@@ -1147,11 +1170,11 @@ function assertOutboxDefinition(
         { outboxId: id, field: `intents.${intentId}.payload` },
       );
     }
-    const effect = Reflect.get(intent, "effect");
-    if (!isEffectDependencyToken(effect as DependencyToken)) {
+    const effect = Reflect.get(intent, "effect") as DependencyToken;
+    if (!isEffectDependencyToken(effect) && !isExtensionDependencyToken(effect)) {
       throw new InvalidOutboxDefinitionError(
         "SHIP_OUTBOX_INTENT_EFFECT_INVALID",
-        `outbox intent ${JSON.stringify(intentId)} must bind exactly one effectDependency() token`,
+        `outbox intent ${JSON.stringify(intentId)} must bind exactly one effectDependency() or extensionDependency() token`,
         { outboxId: id, field: `intents.${intentId}.effect` },
       );
     }

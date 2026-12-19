@@ -3,6 +3,9 @@ import { isAbsolute, normalize, sep } from "node:path";
 
 export const SHIP_API_PACKAGE_DIRECTORIES = Object.freeze([
   "kernel",
+  "cache",
+  "jobs",
+  "realtime",
   "hono",
   "drizzle",
   "contract",

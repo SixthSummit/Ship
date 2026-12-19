@@ -6,29 +6,16 @@ const EXTENSION_ROLE_PATTERN = /^[a-z][a-z0-9-]*$/u;
 declare const dependencyValue: unique symbol;
 
 /** A stable provider reference. The generic value exists only at type level. */
-export type DependencyScope =
-  | "unit-of-work"
-  | "effect"
-  | "outbox"
-  | "idempotency"
-  | "cache"
-  | "job"
-  | "attachment"
-  | "rich-text"
-  | "extension";
+export type DependencyScope = "unit-of-work" | "effect" | "outbox" | "idempotency" | "extension";
 export type OutboxDependencyRole = "writer" | "backend";
-export type JobDependencyRole = "backend" | "enqueue" | "lock";
 
 export interface DependencyToken<TProviderValue = unknown, TResolvedValue = TProviderValue> {
   readonly kind: "ship.dependency";
   readonly id: string;
   readonly scope?: DependencyScope;
   readonly delivery?: "immediate";
-  /**
-   * Outbox tokens distinguish the transactional writer from the raw backend;
-   * job tokens distinguish the backend, a per-job enqueuer and the lock provider.
-   */
-  readonly role?: OutboxDependencyRole | JobDependencyRole;
+  /** Outbox tokens distinguish the transactional writer from the raw backend. */
+  readonly role?: OutboxDependencyRole;
   readonly [dependencyValue]?: {
     readonly provider: TProviderValue;
     readonly resolved: TResolvedValue;
@@ -211,17 +198,12 @@ export function isDependencyToken(value: unknown): value is DependencyToken {
     scope !== "effect" &&
     scope !== "outbox" &&
     scope !== "idempotency" &&
-    scope !== "cache" &&
-    scope !== "job" &&
-    scope !== "attachment" &&
-    scope !== "rich-text" &&
     scope !== "extension"
   ) {
     return false;
   }
   if (scope === "effect" ? delivery !== "immediate" : delivery !== undefined) return false;
   if (scope === "outbox") return role === "writer" || role === "backend";
-  if (scope === "job") return role === "backend" || role === "enqueue" || role === "lock";
   if (scope === "extension") {
     const extensionId = Reflect.get(value, "extensionId");
     const extensionRole = Reflect.get(value, "extensionRole");
