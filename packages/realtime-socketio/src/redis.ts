@@ -35,10 +35,23 @@ export interface IoredisTransportOptions {
 /** Wraps two ioredis connections (commands + pub/sub subscriber). */
 export function createIoredisTransport(options: IoredisTransportOptions = {}): RealtimeRedis {
   const owned = options.clients === undefined;
-  const create = (): Redis =>
-    options.url
-      ? new Redis(options.url, { lazyConnect: false, maxRetriesPerRequest: 3, ...options.options })
-      : new Redis({ lazyConnect: false, maxRetriesPerRequest: 3, ...options.options });
+  const create = (): Redis => {
+    const client = options.url
+      ? new Redis(options.url, {
+          lazyConnect: false,
+          maxRetriesPerRequest: 3,
+          keepAlive: 30_000,
+          ...options.options,
+        })
+      : new Redis({
+          lazyConnect: false,
+          maxRetriesPerRequest: 3,
+          keepAlive: 30_000,
+          ...options.options,
+        });
+    client.setMaxListeners(0);
+    return client;
+  };
   const commands = options.clients?.commands ?? create();
   const subscriber = options.clients?.subscriber ?? create();
   const handlers = new Map<string, (message: string) => void>();

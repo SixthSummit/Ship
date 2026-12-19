@@ -1,7 +1,6 @@
 # Versioning and deprecation contract
 
-ShipAPI publishes a tested set of focused packages plus the
-`@sixthsummit/ship-api` v4 compatibility distribution. Versions are managed by
+ShipAPI publishes a tested set of focused packages. Versions are managed by
 Changesets. The mechanics live in [RELEASING.md](./RELEASING.md); the stability
 tiers live in [PUBLIC_API_SURFACE.md](./PUBLIC_API_SURFACE.md).
 
@@ -68,9 +67,7 @@ package fully encapsulates it.
 | Redis client | `ship-cache-redis` | none | the backend takes a structural client; no driver is imported |
 
 Each peer range is a caret range, and the package keeps the same range in its
-`devDependencies` for its own tests. The `@sixthsummit/ship-api` compatibility
-distribution keeps regular dependencies because compat consumers do not mount
-their own Hono.
+`devDependencies` for its own tests.
 
 Consumers pin Ship packages exactly and declare the shared runtime with the
 peer's caret range, never an exact pin: the `ship-api create` scaffold writes
@@ -98,9 +95,8 @@ Nothing contract-tier disappears silently.
 3. Remove it only in the next major, with a codemod for mechanical changes or
    explicit manual steps where automation is unsafe.
 
-The Hono `hc<typeof app>` seam and route-first APIs remain supported through v4.
-The structural operation client is the target for new work. Any `hc()`
-deprecation begins in a v4 minor and removal is no earlier than v5.
+The legacy route-first `@sixthsummit/ship-api` compatibility surface and
+`hc<typeof app>()` seam were removed in v5 (see ADR-0012).
 
 ## Breaking-change evidence
 

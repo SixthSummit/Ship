@@ -1,4 +1,5 @@
-import { defineApp, defineJob, defineModule } from "@sixthsummit/ship-core";
+import { defineApp, defineModule } from "@sixthsummit/ship-core";
+import { defineJob, jobsExtension } from "@sixthsummit/ship-jobs";
 import { z } from "zod";
 
 // A schedule without a time zone is rejected at declaration time.
@@ -11,6 +12,7 @@ const job = defineJob({
   transaction: "none",
   dependencies: {},
   handler: async () => undefined,
+  extensions: [jobsExtension()],
 });
 
 export const app = defineApp({
@@ -18,4 +20,5 @@ export const app = defineApp({
   modules: [
     defineModule({ id: "reports", operations: [job], providers: [], imports: [], exports: [] }),
   ],
+  extensions: [jobsExtension()],
 });

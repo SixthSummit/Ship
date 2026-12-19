@@ -1,6 +1,6 @@
-import { MAIL_ORIGINAL_TO_HEADER, type MailEnvelope } from "@sixthsummit/ship-core";
 import { describe, expect, it } from "vitest";
 import { allowlistInterceptor } from "./interceptor.js";
+import { MAIL_ORIGINAL_TO_HEADER, type MailEnvelope } from "./mail.js";
 
 const envelope: MailEnvelope = Object.freeze({
   from: "Ship <ship@example.test>",

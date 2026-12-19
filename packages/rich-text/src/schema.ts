@@ -9,7 +9,7 @@ import {
   type RichTextMark,
   type RichTextNode,
   type RichTextTextContext,
-} from "@sixthsummit/ship-core";
+} from "./rich-text.js";
 
 /** Schemes a link `href` may use; everything else (javascript:, data:, http:, relative) is refused. */
 export const RICH_TEXT_LINK_SCHEMES = Object.freeze(["https:", "mailto:"] as const);

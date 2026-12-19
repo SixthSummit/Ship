@@ -3,23 +3,20 @@ import type { AddressInfo } from "node:net";
 import type { Meter } from "@opentelemetry/api";
 import type {
   ActorResolver,
-  AnyChannel,
   AnyModule,
   CompiledApplication,
   OperationAccess,
   OperationActor,
-  RealtimeBackendHealth,
-  RealtimeEvent,
   TenantScopeAuthority,
 } from "@sixthsummit/ship-core";
+import { isActorResolver, normalizeActorResolution, operationActor } from "@sixthsummit/ship-core";
+import { type HonoCredentialAdapter, isHonoCredentialAdapter } from "@sixthsummit/ship-hono";
+import type { AnyChannel, RealtimeBackendHealth, RealtimeEvent } from "@sixthsummit/ship-realtime";
 import {
-  isActorResolver,
-  normalizeActorResolution,
-  operationActor,
+  moduleChannelsOf,
   RealtimeError,
   realtimeHandshakeOperation,
-} from "@sixthsummit/ship-core";
-import { type HonoCredentialAdapter, isHonoCredentialAdapter } from "@sixthsummit/ship-hono";
+} from "@sixthsummit/ship-realtime";
 import { Server, type ServerOptions, type Socket } from "socket.io";
 import { createSocketIoRealtimeBackend, type SocketIoRealtimeBackend } from "./backend.js";
 import { type ConnectionQueue, createConnectionQueue } from "./connection.js";
@@ -150,7 +147,7 @@ export function createRealtimeGateway<TCredential = unknown>(
   const channels = Array.isArray(options.channels)
     ? (options.channels as readonly AnyChannel[])
     : (options.channels as CompiledApplication<string, readonly AnyModule[]>).modules.flatMap(
-        (module) => module.channels,
+        (module) => moduleChannelsOf(module),
       );
   const channelById = new Map(channels.map((channel) => [channel.id, channel]));
   const backend = createSocketIoRealtimeBackend({

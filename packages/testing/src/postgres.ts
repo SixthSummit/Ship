@@ -8,30 +8,24 @@ import pg from "pg";
  * container, builds a Drizzle client against it, and pushes the
  * supplied Drizzle schema so the tables exist before tests run.
  *
- * Why testcontainers: the per-module unit tests (accounts /
- * oauth / outbox) drive `DrizzleEntityService` against
- * a fake Drizzle-shaped DB so the test loop is fast and Docker-
- * free. Integration tests under `*.integration.test.ts` exercise
- * the SAME services against a real Postgres so the SQL the
- * framework actually emits — partial indexes, FK cascades,
- * `onConflictDoUpdate`, transactional outbox semantics — gets
- * verified end-to-end. Different surface; both matter.
- *
- * This harness is the foundation for V4_STATUS G3. First
- * integration test ships in this commit; oauth + outbox
- * integration tests layer on in subsequent slices.
+ * Why testcontainers: unit tests can run domain repositories against fake
+ * Drizzle-shaped DBs so the default test loop stays fast and Docker-free.
+ * Integration tests under `*.integration.test.ts` exercise the SAME SQL
+ * against a real Postgres so partial indexes, FK cascades,
+ * `onConflictDoUpdate`, and transactional outbox semantics get verified
+ * end-to-end. Different surface; both matter.
  *
  * Usage (suite-scoped, one container per describe block):
  *
  *   import { describe, beforeAll, afterAll, it, expect } from "vitest";
  *   import { setupPostgresTestDb, type PostgresTestDb }
  *     from "@sixthsummit/ship-testing/postgres";
- *   import { accountsSchema } from "../../../../../../modules/accounts/index.js";
+ *   import * as schema from "./schema.js";
  *
- *   describe("accounts integration", () => {
- *     let dbCtx: PostgresTestDb<typeof accountsSchema>;
+ *   describe("repository integration", () => {
+ *     let dbCtx: PostgresTestDb<typeof schema>;
  *     beforeAll(async () => {
- *       dbCtx = await setupPostgresTestDb(accountsSchema);
+ *       dbCtx = await setupPostgresTestDb(schema);
  *     }, 60_000);
  *     afterAll(async () => { await dbCtx.cleanup(); });
  *

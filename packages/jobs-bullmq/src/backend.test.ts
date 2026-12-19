@@ -4,7 +4,7 @@ import {
   MeterProvider,
   PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
-import type { JobRuntimeBinding, JobRuntimeDeclaration } from "@sixthsummit/ship-core";
+import type { JobRuntimeBinding, JobRuntimeDeclaration } from "@sixthsummit/ship-jobs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**

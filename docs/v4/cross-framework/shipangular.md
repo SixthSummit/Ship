@@ -94,12 +94,5 @@ and CORS-exposed headers. Streaming responses and declared realtime publication
 use their own focused contracts (ADRs 0016 and 0017); they are not unary JSON
 operations.
 
-## Compatibility window
-
-Most current clients use route-first v4. ShipAngular should keep a temporary
-`HonoV4ClientAdapter` behind the same frontend resource seam while new work uses
-the operation client. The compatibility adapter is not the target interface and
-must not constrain it to `hc()` semantics.
-
 See the framework-owned joint fixture under `fixtures/joint-conformance/` and
 ShipAngular's packed/browser conformance gates for integration evidence.

@@ -1,4 +1,4 @@
-import { defineChannel } from "@sixthsummit/ship-core";
+import { defineChannel } from "@sixthsummit/ship-realtime";
 import { z } from "zod";
 
 // Channel payloads are plain Zod schemas: the client manifest derives their

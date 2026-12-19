@@ -1,12 +1,12 @@
+import { defineAttachment } from "@sixthsummit/ship-storage";
+import { describe, expect, it } from "vitest";
 import {
-  defineAttachment,
   defineRichText,
   defineRichTextExtension,
   type RichTextDocument,
   type RichTextIssueCode,
   type RichTextNode,
-} from "@sixthsummit/ship-core";
-import { describe, expect, it } from "vitest";
+} from "./rich-text.js";
 import {
   compileRichTextSchema,
   contentItemAccepts,

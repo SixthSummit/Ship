@@ -4,7 +4,7 @@ import { type Attributes, type Span, SpanStatusCode, trace } from "@opentelemetr
  * Tracer name used framework-wide. Consumers can call `getTracer(name)` with
  * a domain-specific name for finer-grained filtering in their backend.
  */
-export const TRACER_NAME = "@sixthsummit/ship-api";
+export const TRACER_NAME = "@sixthsummit/ship-core";
 
 export function getTracer(name = TRACER_NAME) {
   return trace.getTracer(name);

@@ -1,9 +1,7 @@
 import {
   type AnyModule,
   type ApplicationExecutor,
-  type ChannelPublisherRegistry,
   type CompiledApplication,
-  createChannelPublisherRegistry,
   createExecutor,
   type InferSchemaInput,
   type OperationActor,
@@ -13,12 +11,16 @@ import {
   type OperationRawInput,
   type OutboxDispatchRunner,
   type OutboxDispatchRunnerOptions,
+  startOutboxDispatchRunner,
+} from "@sixthsummit/ship-core";
+import {
+  type ChannelPublisherRegistry,
+  createChannelPublisherRegistry,
   type RealtimePublicationRunner,
   type RealtimePublicationRunnerOptions,
   type RealtimePublishBackend,
-  startOutboxDispatchRunner,
   startRealtimePublicationRunner,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-realtime";
 import { notificationDelivered } from "./channels.js";
 
 /**

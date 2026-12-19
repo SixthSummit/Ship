@@ -1,4 +1,4 @@
-# packages/core — library guidance
+# packages/angular — library guidance
 
 Read `/AGENTS.md` first. This package publishes `@sixthsummit/ship-angular`, its secondary
 entrypoints, CLI, schematics, and starter template.
@@ -16,9 +16,7 @@ entrypoints are defined by their own `ng-package.json` and `src/public-api.ts` f
 - `/realtime` — declared realtime publication typed from the manifest's `channels`; `socket.io-client`
   is an optional peer of this entry only and is imported lazily;
 - `/forms` — browser-safe schema bindings;
-- `/testing` — runner-independent conformance helpers;
-- `/hono-v4` — temporary compatibility only.
-- `/legacy-rest` — temporary pre-Hono URL-client migration only.
+- `/testing` — runner-independent conformance helpers.
 
 Do not make a new ShipAPI feature depend on the root Hono/resource wrappers. A public
 contract change requires implementation tests, type tests, docs, and a changeset.

@@ -3,7 +3,7 @@ import type {
   WebhookDispatchEvent,
   WebhookObserver,
   WebhookReceiptEvent,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-webhooks";
 import { getFrameworkMeter } from "./metrics.js";
 
 /**

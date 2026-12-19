@@ -5,7 +5,7 @@ import type {
   MailLedgerQuery,
   MailSendRecord,
   MailSendStatus,
-} from "@sixthsummit/ship-core";
+} from "./mail.js";
 
 interface MutableRecord {
   idempotencyKey: string;

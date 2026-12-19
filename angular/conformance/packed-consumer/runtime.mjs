@@ -1,5 +1,4 @@
 import '@angular/compiler';
-import { LegacyRestClientAdapter } from '@sixthsummit/ship-angular/legacy-rest';
 import { createPolicyClient } from '@sixthsummit/ship-angular/operations';
 import { createShipRealtime } from '@sixthsummit/ship-angular/realtime';
 import { createShipApiClientExecutor } from '@sixthsummit/ship-angular/ship-api';
@@ -28,10 +27,6 @@ const client = createPolicyClient(executor, {
   policies,
   credentials: { kind: 'anonymous' },
 });
-const unloadedLegacyClient = new LegacyRestClientAdapter({});
-if (unloadedLegacyClient.compatibility('accounts.get').mapped) {
-  throw new Error('An empty legacy REST adapter reported a mapped operation');
-}
 const report = await assertOperationClientConformance(client, {
   calls: [
     {

@@ -1,9 +1,9 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
 import { HttpRequestError } from '../errors/HttpRequestError';
 import type { ApiOptions } from '../interfaces/ApiOptions';
 import type { RequestOptions } from '../interfaces/RequestOptions';
+import { firstValueFromWithAbort } from './first-value-with-abort';
 
 /**
  * Imperative HTTP client for one-shot calls (form submissions, mutations,
@@ -45,21 +45,26 @@ export default class ApiClient {
           : { withCredentials: options.withCredentials }),
       };
       const responseType = options.responseType ?? 'json';
+      const signal = options.signal;
       const result =
         responseType === 'blob'
-          ? await firstValueFrom(
-              this.httpClient.request(method, url, { ...shared, responseType: 'blob' })
+          ? await firstValueFromWithAbort(
+              this.httpClient.request(method, url, { ...shared, responseType: 'blob' }),
+              signal
             )
           : responseType === 'arraybuffer'
-            ? await firstValueFrom(
-                this.httpClient.request(method, url, { ...shared, responseType: 'arraybuffer' })
+            ? await firstValueFromWithAbort(
+                this.httpClient.request(method, url, { ...shared, responseType: 'arraybuffer' }),
+                signal
               )
             : responseType === 'text'
-              ? await firstValueFrom(
-                  this.httpClient.request(method, url, { ...shared, responseType: 'text' })
+              ? await firstValueFromWithAbort(
+                  this.httpClient.request(method, url, { ...shared, responseType: 'text' }),
+                  signal
                 )
-              : await firstValueFrom(
-                  this.httpClient.request<T>(method, url, { ...shared, responseType: 'json' })
+              : await firstValueFromWithAbort(
+                  this.httpClient.request<T>(method, url, { ...shared, responseType: 'json' }),
+                  signal
                 );
       // Angular expresses response type through overloads while this compatibility
       // client retains its historical caller-supplied T. The runtime branch above is

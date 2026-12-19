@@ -3,7 +3,6 @@ import {
   defineModule,
   defineOutbox,
   defineOutboxDispatcher,
-  defineWebhook,
   effectDependency,
   type IdempotencyStore,
   idempotencyStoreDependency,
@@ -13,11 +12,6 @@ import {
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
-  webhookEventStoreDependency,
-  webhookIntent,
-  webhookSecret,
-  webhookSecretSource,
-  webhookVerifierToken,
 } from "@sixthsummit/ship-core";
 import {
   createInMemoryIdempotencyStore,
@@ -25,6 +19,15 @@ import {
   createInMemoryWebhookEventStore,
   fakeWebhookProvider,
 } from "@sixthsummit/ship-testing";
+import {
+  defineWebhook,
+  webhookEventStoreDependency,
+  webhookIntent,
+  webhookSecret,
+  webhookSecretSource,
+  webhooksExtension,
+  webhookVerifierToken,
+} from "@sixthsummit/ship-webhooks";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createHonoAdapter, HonoAdapterError } from "./adapter.js";
@@ -82,6 +85,7 @@ function fixtureApp(
 ) {
   return defineApp({
     id: "webhooks",
+    extensions: [webhooksExtension()],
     modules: [
       defineModule({
         id: "ingress",
@@ -161,6 +165,7 @@ describe("webhook response modes", () => {
   const app = createHonoAdapter(
     defineApp({
       id: "webhooks",
+      extensions: [webhooksExtension()],
       modules: [
         defineModule({
           id: "ingress",
@@ -230,6 +235,7 @@ describe("webhook response modes", () => {
     const persistedApp = createHonoAdapter(
       defineApp({
         id: "persisted-empty-webhook",
+        extensions: [webhooksExtension()],
         modules: [
           defineModule({
             id: "ingress",
@@ -666,6 +672,7 @@ describe("webhook routes", () => {
     const app = createHonoAdapter(
       defineApp({
         id: "webhooks",
+        extensions: [webhooksExtension()],
         modules: [
           defineModule({
             id: "ingress",

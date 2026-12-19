@@ -28,12 +28,18 @@
   "peerDependencies": {
     "@sixthsummit/ship-core": "workspace:^",
     "@sixthsummit/ship-hono": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^",
+    "@sixthsummit/ship-realtime": "workspace:^",
+    "@sixthsummit/ship-webhooks": "workspace:^",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-hono": "workspace:*",
+    "@sixthsummit/ship-jobs": "workspace:*",
+    "@sixthsummit/ship-realtime": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
+    "@sixthsummit/ship-webhooks": "workspace:*",
     "zod": "^4.6.7"
   },
   "engines": {

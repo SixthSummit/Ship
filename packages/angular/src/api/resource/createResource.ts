@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { inject, type ResourceRef, resource, type Signal, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFromWithAbort } from '../client/first-value-with-abort';
 
 /**
  * The reactive resource type returned by {@link createResource}.
@@ -153,7 +153,7 @@ function urlResource<T, TBody>(
         });
         let response: HttpResponse<T>;
         try {
-          response = (await firstValueFrom(obs)) as HttpResponse<T>;
+          response = (await firstValueFromWithAbort(obs, abortSignal)) as HttpResponse<T>;
         } catch (err) {
           // Angular's HttpClient surfaces 304 as an HttpErrorResponse
           // because 304 is outside the 2xx success range. Treat it as a
@@ -181,7 +181,7 @@ function urlResource<T, TBody>(
         body: options.body,
         headers,
       });
-      const value = await firstValueFrom(obs);
+      const value = await firstValueFromWithAbort(obs, abortSignal);
       if (abortSignal.aborted) {
         throw new DOMException('createResource: aborted', 'AbortError');
       }

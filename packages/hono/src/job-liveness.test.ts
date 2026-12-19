@@ -1,13 +1,12 @@
+import { defineApp, defineModule, valueProvider } from "@sixthsummit/ship-core";
 import {
-  defineApp,
   defineJob,
-  defineModule,
   type JobBackend,
   type JobRuntimeBinding,
   jobBackendDependency,
+  jobsExtension,
   startJobRuntime,
-  valueProvider,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -72,6 +71,7 @@ async function fixture() {
         exports: [],
       }),
     ],
+    extensions: [jobsExtension()],
   });
   let tick = 0;
   const clock = () => new Date(1_700_000_000_000 + tick * 1_000);

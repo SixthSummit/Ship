@@ -18,15 +18,19 @@ The root [Ship release guide](../RELEASE_GUIDE.md) is authoritative for npmjs pu
 | `@sixthsummit/ship-observability-otel` | Optional OpenTelemetry adapter |
 | `@sixthsummit/ship-testing` | Development-only parity and PostgreSQL fixtures |
 | `@sixthsummit/ship-cli` | Application graph, contract, and migration tools |
-| `@sixthsummit/ship-api` | V4 compatibility distribution and legacy scaffold tooling |
-| `@sixthsummit/ship-api-mcp-server` | Optional local development MCP server |
-| `@sixthsummit/ship-api-claude-plugin` | Optional Claude Code integration |
+| `@sixthsummit/ship-auth-credentials` | First-party credential auth module |
+| `@sixthsummit/ship-push` | Encrypted VAPID Web Push delivery |
+| `@sixthsummit/ship-mail` | Transactional mail delivery |
+| `@sixthsummit/ship-console` | Operator console module |
+| `@sixthsummit/ship-rich-text` | Declared rich text fields |
+| `@sixthsummit/ship-storage` | Declared managed storage |
+| `@sixthsummit/ship-schema-lint` | Drizzle PostgreSQL schema safety tooling |
 
 The docs application is private and never published. Focused packages have
 independent versions; the release evidence records their exact tested set.
 
 ## Verification and acceptance
 
-Run `pnpm ci:api` for API source, coverage, integration, parity, edge, packed-artifact, reproducibility, consumer and runtime-audit checks. Run `pnpm ci:angular` when shared contract or transport behavior changes. Inspect `pnpm release:preview` before versioning; version and changelog edits use `pnpm version-packages` on a release branch.
+Run `pnpm ci:api` for API source, coverage, integration, edge, packed-artifact, reproducibility, consumer and runtime-audit checks. Run `pnpm ci:angular` when shared contract or transport behavior changes. Inspect `pnpm release:preview` before versioning; version and changelog edits use `pnpm version-packages` on a release branch.
 
 Consumers must install exact published versions from npm in a clean environment and verify their own runtime, database, auth and rollout behavior. Local `pnpm candidate:pack -- --output /private/tmp/ship-candidate` provides archive identities for pre-publication rehearsal; it does not establish npm or production acceptance. V4 adoption requirements remain in [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md).

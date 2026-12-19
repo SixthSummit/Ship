@@ -1,17 +1,10 @@
 # ShipAPI v4 public API and compatibility surface
 
-This document defines the stable ShipAPI v4 compatibility surface and focused
-operation-package contracts. `main` releases stable versions; `dev` publishes
-snapshot prereleases for pending changes. Changesets pre mode is retired.
-Use each package manifest and changelog to identify its exact released version.
+This document defines the focused operation-package contracts for ShipAPI. `main` releases stable versions; `dev` publishes snapshot prereleases for pending changes. Changesets pre mode is retired. Use each package manifest and changelog to identify its exact released version.
 
-The exact JavaScript and TypeScript exports of a release are the `exports` maps
-and declarations in its packed artifacts. This document defines which of those
-paths are product contracts and the behavioral guarantees that span packages.
+The exact JavaScript and TypeScript exports of a release are the `exports` maps and declarations in its packed artifacts. This document defines which of those paths are product contracts and the behavioral guarantees that span packages.
 
-See [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)
-for the decision to make the operation kernel the v4 target while retaining the
-route-first package as a compatibility distribution.
+See [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md) (including the v5 clean-break amendment) for package ownership and the removal of the legacy v4 compatibility distribution.
 
 ## 1. Stability tiers
 
@@ -21,9 +14,6 @@ route-first package as a compatibility distribution.
 | Documented exports from `@sixthsummit/ship-auth-firebase` and `@sixthsummit/ship-observability-otel` | Adapter contract | SemVer-locked after each package reaches stable 1.0 |
 | Documented exports from `@sixthsummit/ship-testing` and `@sixthsummit/ship-cli` | Tooling contract | SemVer-locked after each package reaches stable 1.0 |
 | Documented exports from `@sixthsummit/ship-realtime-socketio` | Adapter contract (alpha) | `0.1.0-alpha.0`; the kernel `RealtimeBackend` contract and the wire protocol in `docs/v4/realtime.md` are the compatibility surface, SemVer-locked after stable 1.0 |
-| `@sixthsummit/ship-api`, `@sixthsummit/ship-api/client`, and `@sixthsummit/ship-api/rate-limit` | v4 compatibility contract | Supported through v4; removal no earlier than v5 and only after the deprecation window |
-| Explicit `@sixthsummit/ship-api/{kernel,hono,drizzle,contract*}` re-exports | Migration bridge | Deprecated in favor of focused packages; additive forwarding only |
-| Other `@sixthsummit/ship-api/*` deep paths | Reach-through | Not SemVer-locked; do not use for new code |
 | Unexported files and package internals | Internal | No compatibility promise |
 
 The focused packages have independent versions. A ShipAPI release manifest
@@ -175,21 +165,12 @@ The frontend contract is `OperationClient<TContract>`, not `typeof` a Hono
 application. ShipAngular owns Angular DI, signals/resources, SSR isolation,
 browser transport behavior, and presentation errors around that structural seam.
 
-## 7. Compatibility distribution
+## 7. v5 removal of the compatibility distribution
 
-`@sixthsummit/ship-api` retains the route-first v4 compatibility surface for incremental
-adoption: `createApp`, `createModuleApp`, middleware, Hono `hc()` client types,
-`DrizzleEntityService`, request context, legacy errors, jobs, cache, storage,
-health, and reference-module/scaffold tooling.
-
-Those APIs remain supported through v4 but are not templates for new kernel
-features. A compatibility fix may preserve a current client; it must not make a
-second source of operation truth or leak a compatibility type into a focused
-package.
-
-Reference modules and libraries copied into an application are consumer-owned
-source after copying. Their physical schemas and business behavior are not
-framework runtime contracts and are not silently updated by a package bump.
+The legacy route-first `@sixthsummit/ship-api` package, legacy MCP/plugin
+packages, and source-copied `modules/` and `libraries/` catalogs were removed
+in v5 (see [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)).
+Applications requiring those APIs must stay pinned to the last v4 releases.
 
 ## 8. Historical GA acceptance criteria
 

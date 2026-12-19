@@ -8,56 +8,75 @@ import {
   createRequestClientRegistry,
 } from "@sixthsummit/ship-auth-credentials";
 import { credentialAuthConsoleExtension } from "@sixthsummit/ship-auth-credentials/console";
-import { defineConsoleModule } from "@sixthsummit/ship-console";
-import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
-  type AttachmentLedger,
   type CacheBackend,
   cacheBackendDependency,
+  cacheExtension,
+  cacheOperation,
+  defineCacheInvalidationModule,
+  withCache,
+} from "@sixthsummit/ship-cache";
+import { defineConsoleModule } from "@sixthsummit/ship-console";
+import {
   createTenantScopeAuthority,
   defineApp,
-  defineCacheInvalidationModule,
-  defineJobCleanup,
-  defineJobManagement,
   defineModule,
   defineOperation,
   defineOutboxDispatcher,
-  defineRealtimePublicationModule,
   type IdempotencyStore,
   idempotencyStoreDependency,
-  type JobBackend,
-  jobBackendDependency,
-  type LockProvider,
-  lockProviderDependency,
-  type MailInterceptor,
-  type MailLedger,
-  type MailProvider,
-  mailLedgerDependency,
-  mailProviderDependency,
   type OutboxBackend,
   operationError,
   operationFailure,
   outboxDependency,
   permission,
-  REALTIME_PUBLICATION_MODULE_ID,
-  type RealtimePublishBackend,
-  STORAGE_MODULE_ID,
-  type StorageAdapter,
   TenantCapabilityError,
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
-  type WebhookEventStore,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
-import { defineMailDelivery, defineMailPreview } from "@sixthsummit/ship-mail";
-import { richTextProvider } from "@sixthsummit/ship-rich-text";
 import {
+  defineJobCleanup,
+  defineJobManagement,
+  type JobBackend,
+  jobBackendDependency,
+  jobsExtension,
+  type LockProvider,
+  lockProviderDependency,
+} from "@sixthsummit/ship-jobs";
+import {
+  defineMailDelivery,
+  defineMailPreview,
+  type MailInterceptor,
+  type MailLedger,
+  type MailProvider,
+  mailExtension,
+  mailLedgerDependency,
+  mailProviderDependency,
+  moduleMailers,
+} from "@sixthsummit/ship-mail";
+import {
+  defineRealtimePublicationModule,
+  moduleChannels,
+  operationPublishes,
+  REALTIME_PUBLICATION_MODULE_ID,
+  type RealtimePublishBackend,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
+import { moduleRichText, richTextExtension, richTextProvider } from "@sixthsummit/ship-rich-text";
+import {
+  type AttachmentLedger,
   createPassthroughImageProcessor,
   defineStorageModule,
   type ImageProcessor,
+  moduleAttachments,
+  STORAGE_MODULE_ID,
+  type StorageAdapter,
+  storageExtension,
 } from "@sixthsummit/ship-storage";
 import { storageHttpTransports } from "@sixthsummit/ship-storage/hono";
+import { type WebhookEventStore, webhooksExtension } from "@sixthsummit/ship-webhooks";
 import { z } from "zod";
 import { defineProjectPhotoOperations, projectPhoto } from "./attachments.js";
 import {
@@ -80,216 +99,70 @@ import {
   webhookEvents,
 } from "./webhooks.js";
 
-const tenantParamsSchema = contractSchema(z.object({ tenantId: z.string().trim().min(1) }), {
-  jsonSchema: {
-    type: "object",
-    required: ["tenantId"],
-    properties: { tenantId: { type: "string", minLength: 1 } },
-  },
+const tenantParamsSchema = z.object({ tenantId: z.string().trim().min(1) });
+const summaryQuerySchema = z.object({
+  states: z.array(z.enum(workItemStates)).min(1),
+  minimumEffort: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().positive().max(25).default(10),
 });
-const summaryQuerySchema = contractSchema(
-  z.object({
-    states: z.array(z.enum(workItemStates)).min(1),
-    minimumEffort: z.coerce.number().int().min(0).default(0),
-    limit: z.coerce.number().int().positive().max(25).default(10),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["states"],
-      properties: {
-        states: {
-          type: "array",
-          minItems: 1,
-          items: { type: "string", enum: [...workItemStates] },
-        },
-        minimumEffort: { type: "integer", minimum: 0, default: 0 },
-        limit: { type: "integer", minimum: 1, maximum: 25, default: 10 },
-      },
-    },
-  },
-);
-const summarySchema = contractSchema(
-  z.object({
-    projects: z.array(
-      z.object({
-        projectId: z.string().uuid(),
-        projectName: z.string(),
-        itemCount: z.number().int().nonnegative(),
-        totalEffort: z.number().int().nonnegative(),
-        latestActivity: z.string().datetime(),
-      }),
-    ),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["projects"],
-      properties: {
-        projects: {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["projectId", "projectName", "itemCount", "totalEffort", "latestActivity"],
-            properties: {
-              projectId: { type: "string", format: "uuid" },
-              projectName: { type: "string" },
-              itemCount: { type: "integer", minimum: 0 },
-              totalEffort: { type: "integer", minimum: 0 },
-              latestActivity: { type: "string", format: "date-time" },
-            },
-          },
-        },
-      },
-    },
-  },
-);
-const notifyBodySchema = contractSchema(
-  z.object({ recipient: z.string().email(), subject: z.string().trim().min(1).max(120) }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["recipient", "subject"],
-      properties: {
-        recipient: { type: "string", format: "email" },
-        subject: { type: "string", minLength: 1, maxLength: 120 },
-      },
-    },
-  },
-);
-const notificationAcceptedSchema = contractSchema(
-  z.object({ accepted: z.literal(true), adapter: z.string() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["accepted", "adapter"],
-      properties: {
-        accepted: { type: "boolean", const: true },
-        adapter: { type: "string" },
-      },
-    },
-  },
-);
-const emailBodySchema = contractSchema(
-  z.object({
-    recipient: z.string().email(),
-    period: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
-    projectCount: z.number().int().nonnegative(),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["recipient", "period", "projectCount"],
-      properties: {
-        recipient: { type: "string", format: "email" },
-        period: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
-        projectCount: { type: "integer", minimum: 0 },
-      },
-    },
-  },
-);
-const emailAcceptedSchema = contractSchema(
-  z.object({ accepted: z.literal(true), sendId: z.string(), deduplicated: z.boolean() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["accepted", "sendId", "deduplicated"],
-      properties: {
-        accepted: { type: "boolean", const: true },
-        sendId: { type: "string" },
-        deduplicated: { type: "boolean" },
-      },
-    },
-  },
-);
-const requestBodySchema = contractSchema(
-  z.object({
-    requestKey: z.string().trim().min(1).max(64),
-    recipient: z.string().email(),
-    subject: z.string().trim().min(1).max(120),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["requestKey", "recipient", "subject"],
-      properties: {
-        requestKey: { type: "string", minLength: 1, maxLength: 64 },
-        recipient: { type: "string", format: "email" },
-        subject: { type: "string", minLength: 1, maxLength: 120 },
-      },
-    },
-  },
-);
-const progressBodySchema = contractSchema(
-  z.object({ steps: z.number().int().min(1).max(20), failAtStep: z.number().int().optional() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["steps"],
-      properties: {
-        steps: { type: "integer", minimum: 1, maximum: 20 },
-        failAtStep: { type: "integer" },
-      },
-    },
-  },
-);
-const progressFrameSchema = contractSchema(
-  z.object({
-    step: z.number().int().positive(),
-    total: z.number().int().positive(),
-    percent: z.number().int().min(0).max(100),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["step", "total", "percent"],
-      properties: {
-        step: { type: "integer", minimum: 1 },
-        total: { type: "integer", minimum: 1 },
-        percent: { type: "integer", minimum: 0, maximum: 100 },
-      },
-    },
-  },
-);
-const requestRecordedSchema = contractSchema(
-  z.object({ requestId: z.string().uuid(), queued: z.boolean() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["requestId", "queued"],
-      properties: { requestId: { type: "string", format: "uuid" }, queued: { type: "boolean" } },
-    },
-  },
-);
-const progressCompleteSchema = contractSchema(
-  z.object({ tenantId: z.string(), steps: z.number().int().nonnegative() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["tenantId", "steps"],
-      properties: { tenantId: { type: "string" }, steps: { type: "integer", minimum: 0 } },
-    },
-  },
-);
+const summarySchema = z.object({
+  projects: z.array(
+    z.object({
+      projectId: z.string().uuid(),
+      projectName: z.string(),
+      itemCount: z.number().int().nonnegative(),
+      totalEffort: z.number().int().nonnegative(),
+      latestActivity: z.string().datetime(),
+    }),
+  ),
+});
+const notifyBodySchema = z.object({
+  recipient: z.string().email(),
+  subject: z.string().trim().min(1).max(120),
+});
+const notificationAcceptedSchema = z.object({
+  accepted: z.literal(true),
+  adapter: z.string(),
+});
+const emailBodySchema = z.object({
+  recipient: z.string().email(),
+  period: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
+  projectCount: z.number().int().nonnegative(),
+});
+const emailAcceptedSchema = z.object({
+  accepted: z.literal(true),
+  sendId: z.string(),
+  deduplicated: z.boolean(),
+});
+const requestBodySchema = z.object({
+  requestKey: z.string().trim().min(1).max(64),
+  recipient: z.string().email(),
+  subject: z.string().trim().min(1).max(120),
+});
+const progressBodySchema = z.object({
+  steps: z.number().int().min(1).max(20),
+  failAtStep: z.number().int().optional(),
+});
+const progressFrameSchema = z.object({
+  step: z.number().int().positive(),
+  total: z.number().int().positive(),
+  percent: z.number().int().min(0).max(100),
+});
+const requestRecordedSchema = z.object({
+  requestId: z.string().uuid(),
+  queued: z.boolean(),
+});
+const progressCompleteSchema = z.object({
+  tenantId: z.string(),
+  steps: z.number().int().nonnegative(),
+});
 const renderStepFailed = operationError({
   code: "RENDER_STEP_FAILED",
   status: 409,
   message: "Report rendering failed",
-  details: contractSchema(z.object({ step: z.number().int() }), {
-    jsonSchema: {
-      type: "object",
-      required: ["step"],
-      properties: { step: { type: "integer" } },
-    },
-  }),
+  details: z.object({ step: z.number().int() }),
 });
-const tenantDeniedDetailsSchema = contractSchema(z.object({ tenantId: z.string() }), {
-  jsonSchema: {
-    type: "object",
-    required: ["tenantId"],
-    properties: { tenantId: { type: "string" } },
-  },
-});
+const tenantDeniedDetailsSchema = z.object({ tenantId: z.string() });
 
 export { notificationDelivered, projectActivity, publishedChannels, reportRequested };
 
@@ -428,36 +301,40 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     deadLetter: true,
     clock,
   });
-  const summary = defineOperation({
-    id: "portfolio.summary",
-    transport: http.get("/tenants/:tenantId/portfolio"),
-    input: { params: tenantParamsSchema, query: summaryQuerySchema },
-    output: { 200: summarySchema },
-    successStatus: 200,
-    errors: [tenantAccessDenied],
-    access: permission("portfolio:read"),
-    transaction: "read",
-    dependencies: { tx: portfolioUnitOfWork, cache: portfolioCache },
+  const summary = withCache(
+    defineOperation({
+      id: "portfolio.summary",
+      transport: http.get("/tenants/:tenantId/portfolio"),
+      input: { params: tenantParamsSchema, query: summaryQuerySchema },
+      output: { 200: summarySchema },
+      successStatus: 200,
+      errors: [tenantAccessDenied],
+      access: permission("portfolio:read"),
+      transaction: "read",
+      dependencies: { tx: portfolioUnitOfWork, cache: portfolioCache },
+      handler: async ({ input, services, context }) => {
+        const scope = await authorizeTenant(input.params.tenantId, context);
+        const rows = await services.tx.portfolio.forTenant(scope).summarize(input.query);
+        return {
+          projects: rows.map((row) => ({
+            ...row,
+            latestActivity: row.latestActivity.toISOString(),
+          })),
+        };
+      },
+    }),
     // Keyed by the authentic tenant scope, so one tenant can never observe
     // another's summary, and by the query that shaped it.
-    cache: {
-      ttlMs: 30_000,
-      scope: "tenant",
-      tags: [PORTFOLIO_SUMMARY_TAG],
-      tenant: ({ input, context }) => authorizeTenant(input.params.tenantId, context),
-      vary: (input) => [`states:${[...input.query.states].sort().join(",")}`],
+    {
+      cache: {
+        ttlMs: 30_000,
+        scope: "tenant",
+        tags: [PORTFOLIO_SUMMARY_TAG],
+        tenant: ({ input, context }) => authorizeTenant(input.params.tenantId, context),
+        vary: (input) => [`states:${[...input.query.states].sort().join(",")}`],
+      },
     },
-    handler: async ({ input, services, context }) => {
-      const scope = await authorizeTenant(input.params.tenantId, context);
-      const rows = await services.tx.portfolio.forTenant(scope).summarize(input.query);
-      return {
-        projects: rows.map((row) => ({
-          ...row,
-          latestActivity: row.latestActivity.toISOString(),
-        })),
-      };
-    },
-  });
+  );
   const notify = defineOperation({
     id: "reports.notify",
     transport: http.post("/tenants/:tenantId/report-notifications"),
@@ -469,7 +346,7 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     transaction: "none",
     dependencies: { notifier: reportNotifier, delivered: notificationDelivered.publication },
     effects: [reportNotifier],
-    publishes: [notificationDelivered],
+    extensions: { ...operationPublishes([notificationDelivered]) },
     handler: async ({ input, services, context }) => {
       const scope = await authorizeTenant(input.params.tenantId, context);
       await services.notifier.send({
@@ -506,10 +383,12 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     },
     // Recording a request changes what the cached summary would return, so the
     // write commits a purge intent for the tag in the same transaction.
-    invalidates: [PORTFOLIO_SUMMARY_TAG],
     // A write operation publishes through the realtime publication outbox: the
     // event commits with the request row and is delivered after commit.
-    publishes: [reportRequested],
+    extensions: {
+      ...cacheOperation({ invalidates: [PORTFOLIO_SUMMARY_TAG] }),
+      ...operationPublishes([reportRequested]),
+    },
     idempotency: {
       key: (input) => `${input.params.tenantId}:${input.body.requestKey}`,
       windowMs: 24 * 60 * 60 * 1000,
@@ -716,9 +595,11 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
       jobBackendDependency(),
       lockProviderDependency(),
     ],
-    channels: [projectActivity],
-    attachments: [projectPhoto, documentImage],
-    richText: [documentBody],
+    extensions: {
+      ...moduleChannels([projectActivity]),
+      ...moduleAttachments([projectPhoto, documentImage]),
+      ...moduleRichText([documentBody]),
+    },
   });
   const reportsModule = defineModule({
     id: "reports",
@@ -738,8 +619,10 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
     ],
     imports: ["portfolio", "ship-cache", REALTIME_PUBLICATION_MODULE_ID],
     exports: [idempotencyStore, reportsOutbox.writer],
-    channels: [notificationDelivered, reportRequested],
-    mailers: [reportsMailer],
+    extensions: {
+      ...moduleChannels([notificationDelivered, reportRequested]),
+      ...moduleMailers([reportsMailer]),
+    },
   });
   const mailModule = defineModule({
     id: "mail",
@@ -815,7 +698,15 @@ export function createCustomizedApplication(infrastructure: CustomizedInfrastruc
       mailModule,
       credentialAuth,
     ],
-    runtime: { workers: { mode: "api" } },
+    extensions: [
+      cacheExtension(),
+      jobsExtension({ workers: { mode: "api" } }),
+      realtimeExtension(),
+      webhooksExtension(),
+      storageExtension(),
+      mailExtension(),
+      richTextExtension(),
+    ],
   });
 }
 

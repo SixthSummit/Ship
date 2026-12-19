@@ -1,15 +1,15 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
 import {
   base64ToBytes,
   bytesToBase64,
   bytesToHex,
   constantTimeEqual,
-  defineWebhookVerifier,
   digest,
   hmac,
   utf8Bytes,
   utf8Text,
-} from "@sixthsummit/ship-core";
+} from "./webhook-crypto.js";
 
 /**
  * Twilio: `X-Twilio-Signature` is base64(HMAC-SHA1(auth token, data)) where

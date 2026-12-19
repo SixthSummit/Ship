@@ -31,12 +31,14 @@
   },
   "peerDependencies": {
     "@sixthsummit/ship-core": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^",
     "ioredis": "^5.10.1"
   },
   "devDependencies": {
     "@opentelemetry/sdk-metrics": "^3.0.0",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-drizzle": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "@types/pg": "^8.15.6",
     "drizzle-orm": "^0.45.2",

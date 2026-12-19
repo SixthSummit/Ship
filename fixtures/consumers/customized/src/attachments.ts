@@ -1,7 +1,4 @@
-import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
-  type AttachmentObject,
-  defineAttachment,
   defineOperation,
   type OperationContext,
   type OperationErrorDefinition,
@@ -12,7 +9,12 @@ import {
   type UnitOfWorkDependencyToken,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
-import { AttachmentCapabilityError } from "@sixthsummit/ship-storage";
+import {
+  AttachmentCapabilityError,
+  type AttachmentObject,
+  defineAttachment,
+  operationAttachments,
+} from "@sixthsummit/ship-storage";
 import { z } from "zod";
 import type { PortfolioCapabilities } from "./repository.js";
 
@@ -33,44 +35,16 @@ export const projectPhoto = defineAttachment({
   variants: { thumb: { width: 320, height: 320, fit: "cover", format: "webp" } },
 });
 
-const projectParamsSchema = contractSchema(
-  z.object({ tenantId: z.string().trim().min(1), projectId: z.string().uuid() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["tenantId", "projectId"],
-      properties: {
-        tenantId: { type: "string", minLength: 1 },
-        projectId: { type: "string", format: "uuid" },
-      },
-    },
-  },
-);
-const photoParamsSchema = contractSchema(
-  z.object({
-    tenantId: z.string().trim().min(1),
-    projectId: z.string().uuid(),
-    objectId: z.string().uuid(),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["tenantId", "projectId", "objectId"],
-      properties: {
-        tenantId: { type: "string", minLength: 1 },
-        projectId: { type: "string", format: "uuid" },
-        objectId: { type: "string", format: "uuid" },
-      },
-    },
-  },
-);
-const attachBodySchema = contractSchema(z.object({ objectId: z.string().uuid() }), {
-  jsonSchema: {
-    type: "object",
-    required: ["objectId"],
-    properties: { objectId: { type: "string", format: "uuid" } },
-  },
+const projectParamsSchema = z.object({
+  tenantId: z.string().trim().min(1),
+  projectId: z.string().uuid(),
 });
+const photoParamsSchema = z.object({
+  tenantId: z.string().trim().min(1),
+  projectId: z.string().uuid(),
+  objectId: z.string().uuid(),
+});
+const attachBodySchema = z.object({ objectId: z.string().uuid() });
 const photoSchema = z.object({
   objectId: z.string().uuid(),
   contentType: z.string(),
@@ -78,41 +52,12 @@ const photoSchema = z.object({
   url: z.string(),
   thumb: z.string().nullable(),
 });
-const photoJsonSchema = {
-  type: "object",
-  required: ["objectId", "contentType", "size", "url", "thumb"],
-  properties: {
-    objectId: { type: "string", format: "uuid" },
-    contentType: { type: "string" },
-    size: { type: "integer", minimum: 0 },
-    url: { type: "string" },
-    thumb: { type: ["string", "null"] },
-  },
-} as const;
-const attachedSchema = contractSchema(
-  z.object({ objectId: z.string().uuid(), count: z.number().int() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["objectId", "count"],
-      properties: { objectId: { type: "string", format: "uuid" }, count: { type: "integer" } },
-    },
-  },
-);
-const removedSchema = contractSchema(z.object({ removed: z.boolean() }), {
-  jsonSchema: {
-    type: "object",
-    required: ["removed"],
-    properties: { removed: { type: "boolean" } },
-  },
+const attachedSchema = z.object({
+  objectId: z.string().uuid(),
+  count: z.number().int(),
 });
-const photosSchema = contractSchema(z.object({ photos: z.array(photoSchema) }), {
-  jsonSchema: {
-    type: "object",
-    required: ["photos"],
-    properties: { photos: { type: "array", items: photoJsonSchema } },
-  },
-});
+const removedSchema = z.object({ removed: z.boolean() });
+const photosSchema = z.object({ photos: z.array(photoSchema) });
 
 export const photoUnavailable = operationError({
   code: "PHOTO_UNAVAILABLE",
@@ -155,7 +100,7 @@ export function defineProjectPhotoOperations(options: ProjectPhotoOperationOptio
     access: permission("portfolio:write"),
     transaction: "write",
     dependencies: { tx: options.portfolioUnitOfWork, photos: projectPhoto.binding },
-    attachments: [projectPhoto],
+    extensions: { ...operationAttachments([projectPhoto]) },
     handler: async ({ input, services, context }) => {
       const scope = await options.authorizeTenant(input.params.tenantId, context);
       const ownerId = ownerFor(scope, input.params.projectId);
@@ -184,7 +129,7 @@ export function defineProjectPhotoOperations(options: ProjectPhotoOperationOptio
     access: permission("portfolio:write"),
     transaction: "write",
     dependencies: { tx: options.portfolioUnitOfWork, photos: projectPhoto.binding },
-    attachments: [projectPhoto],
+    extensions: { ...operationAttachments([projectPhoto]) },
     handler: async ({ input, services, context }) => {
       const scope = await options.authorizeTenant(input.params.tenantId, context);
       const detached = await services.photos.detach({
@@ -205,7 +150,7 @@ export function defineProjectPhotoOperations(options: ProjectPhotoOperationOptio
     access: permission("portfolio:read"),
     transaction: "none",
     dependencies: { photos: projectPhoto.binding },
-    attachments: [projectPhoto],
+    extensions: { ...operationAttachments([projectPhoto]) },
     handler: async ({ input, services, context }) => {
       const scope = await options.authorizeTenant(input.params.tenantId, context);
       const objects = await services.photos.list(ownerFor(scope, input.params.projectId));

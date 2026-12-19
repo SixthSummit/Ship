@@ -56,7 +56,7 @@ pnpm exec ng generate @sixthsummit/ship-angular:api-client \
   --contractType=AppContract
 ```
 
-Existing Hono clients migrate through `/hono-v4`; new code uses `/operations`. Follow the
+New ShipAPI integrations use `/operations` with the packed contract/client. Follow the
 [operation guide](../architecture/OPERATION_CLIENT_GUIDE.md) and
 [migration playbook](../architecture/CLIENT_MIGRATION_PLAYBOOK.md).
 

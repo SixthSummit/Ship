@@ -19,6 +19,8 @@ not a prompt, folder name, Hono handler, or generated document, defines behavior
 - `ship.config.ts` exposes the compiled app to deterministic CLI tooling.
 - `.ship/contract.json` and `.ship/openapi.json` are generated projections.
 
+Use `pnpm ship-api add module <module-id>` and `pnpm ship-api add operation <module-id>.<operation-name>` to add new modules and operations with plain Zod 4 schemas, wiring, and tests in one command.
+
 ## Invariants
 
 - Keep domain behavior transport-independent; Hono is an adapter.
@@ -30,6 +32,7 @@ not a prompt, folder name, Hono handler, or generated document, defines behavior
 - Expected failures are declared operation errors; do not throw message-shaped
   protocol responses from handlers.
 - Treat operation IDs and error codes as public compatibility keys.
+- Declare operation schemas with plain Zod 4 (and `@sixthsummit/ship-contract/schema` helpers such as `isoDateTimeString()`, `isoDateTimeCodec()`, `isoDateString()`, or `wireSchema()` for date or transformed fields); reserve `contractSchema()` for non-Zod vendors or top-level opaque codecs.
 - Do not hand-edit generated contract or OpenAPI artifacts.
 
 ## Tests and gates

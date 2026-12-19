@@ -1,13 +1,12 @@
 # Contributing to ShipAPI
 
-Thanks for your interest. The operation kernel and its adapters have stable releases, `dev` publishes alpha snapshots of pending work, and the route-first compatibility distribution stays supported through the v4 migration window. Contributions are most useful in these shapes:
+Thanks for your interest. The operation kernel and its focused adapters are maintained on `dev` (alpha snapshots), with stable releases from `main`. Contributions are most useful in these shapes:
 
-- **Bug reports + reproductions** for the framework, CLI, plugin, or MCP server.
+- **Bug reports + reproductions** for the kernel, adapters, or CLI.
 - **Documentation fixes** — typos, broken links, stale code samples, missing concepts.
-- **Migration friction reports** — if you're moving a v3 app to v4 and the codemod misses something or the guide skips a step, file it.
 - **Security disclosures** — see [`SECURITY.md`](SECURITY.md). Don't open public issues for vulnerabilities.
 
-For larger changes (new modules, new CLI commands, public-API changes), open a discussion or issue first so we can align on scope before you write code.
+For larger changes (new packages, new CLI commands, public-API changes), open a discussion or issue first so we can align on scope before you write code.
 
 ## Repo layout
 
@@ -16,8 +15,6 @@ Ship is a pnpm + Turborepo monorepo. The package table in [`AGENTS.md`](AGENTS.m
 - `packages/kernel/` — `@sixthsummit/ship-core`, the operation kernel
 - `packages/hono/`, `packages/drizzle/`, `packages/contract/`, `packages/cli/`, `packages/testing/` — transport, database, contract, tooling and test adapters
 - `packages/auth-firebase/`, `packages/auth-credentials/`, `packages/jobs-bullmq/`, `packages/realtime-socketio/`, `packages/webhooks/`, `packages/cache-redis/`, `packages/storage/`, `packages/mail/`, `packages/console/`, `packages/rich-text/`, `packages/schema-lint/`, `packages/push/`, `packages/observability-otel/` — optional capabilities and adapters
-- `packages/core/` — `@sixthsummit/ship-api`, the route-first compatibility distribution (with `modules/` and `libraries/` as its copied-in references)
-- `packages/claude-plugin/`, `packages/mcp-server/` — compatibility-line agent tooling (ADR-0020 proposes their replacement)
 - `packages/angular/` — `@sixthsummit/ship-angular`; guidance in [`angular/AGENTS.md`](angular/AGENTS.md)
 - `apps/docs/`, `apps/angular-docs/` — Astro + Starlight docs sites projected from `docs/` and `angular/docs/`
 - `fixtures/consumers/` — the minimal and customized golden consumers
@@ -37,12 +34,12 @@ cd Ship
 corepack enable
 pnpm install --frozen-lockfile
 
-# 3. Branch from main (or v4 during the alpha window)
+# 3. Branch from dev
 git checkout -b <type>/<short-description>
 
 # 4. Make changes; check locally
 pnpm run verify:fast # Biome + architecture rules + TypeScript + affected tests
-pnpm run ci          # merge loop: checks + skills + TypeScript + build + unit tests
+pnpm run ci          # merge loop: checks + TypeScript + build + unit tests + Angular CI
 
 # 5. Enable the repository commit template once per clone
 git config --local commit.template "$(git rev-parse --show-toplevel)/.gitmessage"
@@ -64,7 +61,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `ci:` — CI / workflow / pipeline changes
 - `chore:` — tooling, deps, internal cleanup
 
-Scope (optional): area of the change. Common scopes: `(v4)`, `(template)`, `(plugin)`, `(mcp)`, `(cli)`, `(docs)`, `(modules)`, `(libraries)`.
+Scope (optional): area of the change. Common scopes: `(kernel)`, `(hono)`, `(drizzle)`, `(contract)`, `(cli)`, `(angular)`, `(docs)`.
 
 Examples:
 
@@ -100,31 +97,15 @@ Before opening a PR:
 - [ ] New code has tests (unit + integration where applicable)
 - [ ] AI-generated or AI-assisted tests were reviewed for correctness, meaningful assertions, edge cases, determinism, and cleanup
 - [ ] The applicable coverage gate passes and changed production behavior meets the 80% target where measured
-- [ ] Public-API changes are reflected in `AGENTS.md` / template README / `.cursor/rules/`
-- [ ] If you touched a `.cursor/rules/*.mdc` file, run `pnpm run sync:skills` and commit the regenerated `packages/claude-plugin/skills/*/SKILL.md` files
-- [ ] If you touched the `http/` slice, the edge-smoke CI step still passes
+- [ ] Public-API changes are reflected in `AGENTS.md` / relevant docs under `docs/`
+- [ ] If you touched the HTTP/kernel boundary, `pnpm run test:edge` still passes
 - [ ] No secrets, no hardcoded fallbacks, no committed `.env` files
 
 The repository's [pull request template](.github/pull_request_template.md) captures the required contract, test, security, release, risk, rollback, and review evidence. Complete applicable items and explain anything intentionally omitted.
 
-The optional Claude plugin emits a PostToolUse hint after relevant edits suggesting that an agent invoke `ship-reviewer`. The hint does not run the review and does not block a commit or merge. The checks explicitly configured in CI remain authoritative.
-
-## Project conventions
-
-The canonical conventions live in [`.cursor/rules/`](.cursor/rules/) (synced into the Claude plugin's SKILL.md files via `pnpm run sync:skills` + `pnpm run check:skills` drift-detection guard). Read the relevant rule when you touch code in that area:
-
-- [`api.mdc`](.cursor/rules/api.mdc) — RESTful design, response shapes, validation, error handling, never write migrations manually
-- [`typescript.mdc`](.cursor/rules/typescript.mdc) — type / null safety, EntityService patterns
-- [`testing.mdc`](.cursor/rules/testing.mdc) — Vitest patterns, route + service test shapes
-- [`security.mdc`](.cursor/rules/security.mdc) — auth, RBAC, permission system
-- [`commits.mdc`](.cursor/rules/commits.mdc) — Conventional Commits + Changesets workflow
-- [`project-patterns.mdc`](.cursor/rules/project-patterns.mdc) — module structure, framework-internal layout
-- [`template-development.mdc`](.cursor/rules/template-development.mdc) — template-authoring rules
-
 ## For maintainers
 
 - [Ship release guide](RELEASE_GUIDE.md) — root Changesets workflow, independent versions, and manually enabled publishing.
-- [`docs/maintainers/BUILD_PROCESS.md`](docs/maintainers/BUILD_PROCESS.md) — build-pipeline internals (tsc, post-build dual-emit, lib/ layout).
 
 ## Writing `defineEnv` schemas
 

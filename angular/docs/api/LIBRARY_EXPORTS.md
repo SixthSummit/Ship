@@ -115,19 +115,6 @@ The packaged flat-config plugin exports the `use-inject`, `onpush-required`,
 `route-guard-or-public`, and `no-rxjs-in-public-api` rules. Generated applications register
 them alongside Angular ESLint; this is tooling-only and never enters a browser bundle.
 
-## `/hono-v4`
-
-Temporary compatibility only: `HonoV4ClientAdapter` plus capability diagnostics/errors.
-The consuming application supplies the route mapping; ShipAngular has no Hono dependency.
-
-## `/legacy-rest`
-
-Temporary compatibility only: `LegacyRestClientAdapter` maps a stable operation ID to an
-application-owned URL/method/serialization request. The request returns a native `Response`,
-so the adapter retains status, metadata, declared/unknown errors, and protocol failures rather
-than inheriting a legacy message-only `Promise<T>` boundary. Use it behind the shared policy
-client; binary and long-lived protocols stay in their dedicated capability entrypoints.
-
 ## Root entrypoint
 
 The root package retains current Angular-facing APIs:

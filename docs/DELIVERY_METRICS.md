@@ -36,7 +36,7 @@ These two are specific to our situation; most shops can't compute them. They dir
 
 **M1 — Version skew across the portfolio**
 - *Answers*: Is "one consistent stack" actually true, or are projects quietly forking in place?
-- *Unit*: distribution of the `@sixthsummit/ship-api` version across all live projects; **median lag (in days) behind latest published**.
+- *Unit*: distribution of the `@sixthsummit/ship-core` version across all live projects; **median lag (in days) behind latest published**.
 - *Source*: each project's lockfile + the package's published release dates. Fully automatable (see T1).
 - *Good*: a tight cluster within one minor of latest; median lag flat or trending down. A **widening spread is the alarm** — standardization decaying into N de-facto forks no matter how clean any single project looks.
 - *Caveat*: a deliberately pinned legacy project is fine. What you're watching is *unintended* drift — annotate intentional pins so they don't pollute the signal.
@@ -138,7 +138,7 @@ Specs, not code — build when the corresponding phase arrives. Both rely on con
 
 **T1 — Portfolio version-skew checker** (Phase 0/1)
 - *Input*: a list of project repo paths or package registry coordinates.
-- *Method*: read `@sixthsummit/ship-api` from each lockfile; fetch published release dates; compute the version histogram + median lag behind latest.
+- *Method*: read `@sixthsummit/ship-core` from each lockfile; fetch published release dates; compute the version histogram + median lag behind latest.
 - *Output*: a short report — histogram, median lag in days, list of projects >1 minor behind (with intentional-pin annotations honored). Post weekly to Slack.
 - *Runs*: scheduled job, or a `ship-api` CLI subcommand pointed at a project manifest.
 

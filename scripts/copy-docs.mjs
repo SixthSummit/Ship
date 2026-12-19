@@ -8,22 +8,16 @@
  *
  * Source-of-truth invariant: the site is a *projection*. Every
  * file in the allow-list below stays canonical at its source path
- * (so AGENTS.md @-imports, the Claude plugin's SKILL.md sync, and
- * agents reading the rules directly all keep working).
- *
- * v1 scope: v4 docs only. The legacy v3 doc tree (docs/getting-started,
- * docs/development, docs/architecture, etc.) is intentionally NOT
- * projected — it'll be cleaned up at the v4 cut-over (B4) and
- * shouldn't accumulate archive-page debt on the site in the meantime.
+ * (so AGENTS.md and agents reading the docs directly stay in sync).
  *
  * Transforms applied per file:
  *  1. Inject Starlight frontmatter (title from first H1, description
  *     from first paragraph below the H1, stripped of inline markdown).
  *  2. Strip the source H1 (Starlight renders `title` as the page heading).
  *  3. Rewrite cross-doc links to either site slugs (when the link target
- *     is in the allow-list) or GitHub blob URLs on the `main` branch
+ *     is in the allow-list) or GitHub blob URLs on the `dev` branch
  *     (when the target lives outside the projected slice — e.g.
- *     .cursor/rules/, packages/, modules/).
+ *     packages/).
  *
  * Adapted from ShipAngular's scripts/copy-docs.mjs — same shape,
  * v4-only allow-list, ship-api repo URLs.
@@ -53,10 +47,9 @@ const REPO_BLOB_URL = "https://github.com/SixthSummit/Ship/blob/dev";
  * copy on next run.
  */
 const ALLOW_LIST = [
-  // Reference (v4 launch + status + migration)
+  // Reference (launch + status + public API)
   { src: "docs/V4_LAUNCH.md", target: "v4-launch.md" },
   { src: "docs/V4_STATUS.md", target: "v4-status.md" },
-  { src: "docs/MIGRATION_V3_TO_V4.md", target: "migration-v3-to-v4.md" },
   { src: "docs/PUBLIC_API_SURFACE.md", target: "public-api-surface.md" },
   { src: "docs/VERSIONING.md", target: "versioning.md" },
 
@@ -71,14 +64,7 @@ const ALLOW_LIST = [
   { src: "docs/v4/project-structure.md", target: "getting-started/project-structure.md" },
 
   // Core Concepts
-  { src: "docs/v4/concepts/lifecycle.md", target: "concepts/lifecycle.md" },
   { src: "docs/v4/concepts/routes-and-validation.md", target: "concepts/routes-and-validation.md" },
-  { src: "docs/v4/concepts/services.md", target: "concepts/services.md" },
-  { src: "docs/v4/concepts/authentication.md", target: "concepts/authentication.md" },
-  { src: "docs/v4/concepts/permissions.md", target: "concepts/permissions.md" },
-  { src: "docs/v4/concepts/errors.md", target: "concepts/errors.md" },
-  { src: "docs/v4/concepts/database.md", target: "concepts/database.md" },
-  { src: "docs/v4/concepts/tenancy.md", target: "concepts/tenancy.md" },
 
   // Cross-Framework
   { src: "docs/v4/cross-framework/typed-client.md", target: "cross-framework/typed-client.md" },
@@ -90,34 +76,15 @@ const ALLOW_LIST = [
 
   // Tooling
   { src: "docs/v4/tooling/cli.md", target: "tooling/cli.md" },
-  { src: "docs/v4/tooling/generators.md", target: "tooling/generators.md" },
-  { src: "docs/v4/tooling/claude-plugin.md", target: "tooling/claude-plugin.md" },
-  { src: "docs/v4/tooling/mcp-server.md", target: "tooling/mcp-server.md" },
-  { src: "docs/v4/tooling/sherpa-qa-briefs.md", target: "tooling/sherpa-qa-briefs.md" },
-  { src: "docs/v4/tooling/parity-harness.md", target: "tooling/parity-harness.md" },
 
-  // Production Features (Phase B)
-  { src: "docs/v4/features/jobs.md", target: "features/jobs.md" },
+  // Kernel Capabilities & Adapters
   { src: "docs/v4/features/observability.md", target: "features/observability.md" },
-  { src: "docs/v4/features/cache.md", target: "features/cache.md" },
   { src: "docs/v4/features/storage.md", target: "features/storage.md" },
-  { src: "docs/v4/features/rate-limit.md", target: "features/rate-limit.md" },
-  { src: "docs/v4/features/idempotency.md", target: "features/idempotency.md" },
-  { src: "docs/v4/features/webhooks.md", target: "features/webhooks.md" },
   { src: "docs/v4/features/schema-safety.md", target: "features/schema-safety.md" },
-  { src: "docs/v4/features/uploads.md", target: "features/uploads.md" },
-  { src: "docs/v4/features/health-checks.md", target: "features/health-checks.md" },
-  { src: "docs/v4/features/sessions.md", target: "features/sessions.md" },
-  { src: "docs/v4/features/streaming.md", target: "features/streaming.md" },
-  { src: "docs/v4/features/websockets.md", target: "features/websockets.md" },
-  { src: "docs/v4/features/llm-helpers.md", target: "features/llm-helpers.md" },
   { src: "docs/v4/features/mail.md", target: "features/mail.md" },
   { src: "docs/v4/features/auth-credentials.md", target: "features/auth-credentials.md" },
   { src: "docs/v4/features/rich-text.md", target: "features/rich-text.md" },
   { src: "docs/v4/features/console.md", target: "features/console.md" },
-
-  // Kernel wire contracts (realtime and streaming); the compat streaming
-  // page keeps its features/ slug.
   { src: "docs/v4/realtime.md", target: "kernel/realtime.md", title: "Realtime publication" },
   { src: "docs/v4/streaming.md", target: "kernel/streaming.md", title: "Streaming responses" },
 ];

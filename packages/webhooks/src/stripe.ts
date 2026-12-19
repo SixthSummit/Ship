@@ -1,16 +1,16 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
 import {
   bytesToHex,
   concatBytes,
   constantTimeEqual,
-  defineWebhookVerifier,
   hexToBytes,
   hmac,
   isWithinTolerance,
   unixSecondsToDate,
   utf8Bytes,
   utf8Text,
-} from "@sixthsummit/ship-core";
+} from "./webhook-crypto.js";
 
 /**
  * Stripe: `Stripe-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>...]` where

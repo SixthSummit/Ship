@@ -17,7 +17,6 @@ import {
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const packageDirectory = resolve(sourceDirectory, "..");
 const cliPath = resolve(packageDirectory, "src/bin.js");
-const legacyCliPath = resolve(packageDirectory, "../core/cli/ship-api.js");
 const fixtureDirectory = resolve(sourceDirectory, "__fixtures__/graph");
 const fixtureApp = resolve(fixtureDirectory, "ship.config.ts");
 const invalidFixtureApp = resolve(fixtureDirectory, "invalid.config.ts");
@@ -84,9 +83,11 @@ describe("Ship application graph CLI", () => {
 
     expect(appResult.node.appId).toBe("graph-fixture");
     expect(moduleResult.node.imports).toEqual(["platform"]);
-    expect(moduleResult.node.channels).toEqual(["accounts.activity"]);
+    expect(moduleResult.node.extensions["ship.realtime"].channels).toEqual(["accounts.activity"]);
     expect(operationResult.node.transport.binding).toBe("GET /accounts/:accountId");
-    expect(operationResult.node.publishes).toEqual(["accounts.activity"]);
+    expect(operationResult.node.extensions["ship.realtime"].publishes).toEqual([
+      "accounts.activity",
+    ]);
     expect(providerResult.node.lifetime).toBe("singleton");
     expect(channelResult.node).toEqual({
       id: "accounts.activity",
@@ -305,18 +306,6 @@ describe("Ship application graph CLI", () => {
     expect(error).toMatchObject({ name: "GraphCliError", exitCode: 2 });
     expect(Object.isFrozen(error.diagnostics)).toBe(true);
   });
-
-  it("keeps graph commands available through the legacy monolith CLI", () => {
-    const result = spawnSync(
-      process.execPath,
-      [legacyCliPath, "check", "--app", fixtureApp, "--format", "json"],
-      { cwd: packageDirectory, encoding: "utf8" },
-    );
-
-    expect(result.stderr).toBe("");
-    expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({ command: "check", ok: true });
-  });
 });
 
 function captureIo() {
@@ -339,12 +328,12 @@ describe("cache tag edges", () => {
     modules: [],
     providers: [],
     outboxes: [],
-    channels: [],
+    extensions: { "ship.realtime": { channels: [] } },
     operations: [
       {
         id: "widgets.rename",
         moduleId: "widgets",
-        invalidates: ["widgets"],
+        extensions: { "ship.cache": { invalidates: ["widgets"] } },
         dependencies: [],
         errors: [],
         access: { kind: "authenticated" },
@@ -353,7 +342,11 @@ describe("cache tag edges", () => {
       {
         id: "widgets.list",
         moduleId: "widgets",
-        cache: { ttlMs: 1000, scope: "public", tags: ["widgets"], varies: false },
+        extensions: {
+          "ship.cache": {
+            cache: { ttlMs: 1000, scope: "public", tags: ["widgets"], varies: false },
+          },
+        },
         dependencies: [],
         errors: [],
         access: { kind: "public" },
@@ -362,7 +355,11 @@ describe("cache tag edges", () => {
       {
         id: "gadgets.list",
         moduleId: "gadgets",
-        cache: { ttlMs: 1000, scope: "public", tags: ["gadgets"], varies: false },
+        extensions: {
+          "ship.cache": {
+            cache: { ttlMs: 1000, scope: "public", tags: ["gadgets"], varies: false },
+          },
+        },
         dependencies: [],
         errors: [],
         access: { kind: "public" },
@@ -407,8 +404,12 @@ describe("cache tag edges", () => {
           kind: "operation",
           node: {
             ...graph.operations[0],
-            invalidates: ["gadgets", "widgets"],
-            invalidatesScoped: [{ tag: "widgets", scope: "tenant" }],
+            extensions: {
+              "ship.cache": {
+                invalidates: ["gadgets", "widgets"],
+                invalidatesScoped: [{ tag: "widgets", scope: "tenant" }],
+              },
+            },
           },
         },
         "human",
@@ -495,7 +496,7 @@ describe("Ship application graph CLI jobs", () => {
 
   it("checks an application with jobs and reports compiler warnings", async () => {
     const result = await checkApplication({ appPath: jobsApp });
-    expect(result.graph.jobs.map(({ id }) => id)).toEqual([
+    expect(result.graph.extensions["ship.jobs"].jobs.map(({ id }) => id)).toEqual([
       "reports.digest",
       "reports.render",
       "reports.sweep",

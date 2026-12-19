@@ -3,8 +3,8 @@ import type {
   AnyChannel,
   RealtimeBackendHealth,
   RealtimePublishBackend,
-} from "@sixthsummit/ship-core";
-import { RealtimeError } from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-realtime";
+import { RealtimeError } from "@sixthsummit/ship-realtime";
 import { encodeEnvelope, type RealtimeEnvelope } from "./envelope.js";
 import { ATTR_DROP_REASON, createRealtimeMetrics, type RealtimeMetrics } from "./metrics.js";
 import {

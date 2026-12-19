@@ -1,4 +1,4 @@
-import type { JobLiveness, JobLivenessEntry, JobRuntime } from "@sixthsummit/ship-core";
+import type { JobLiveness, JobLivenessEntry, JobRuntime } from "@sixthsummit/ship-jobs";
 import { Hono } from "hono";
 
 const PATH_PATTERN = /^\/[A-Za-z0-9._~\-/]*$/u;

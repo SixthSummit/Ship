@@ -1,7 +1,5 @@
 ---
 "@sixthsummit/ship-angular": patch
-"@sixthsummit/ship-api": patch
-"@sixthsummit/ship-api-mcp-server": patch
 "@sixthsummit/ship-auth-credentials": patch
 "@sixthsummit/ship-auth-firebase": patch
 "@sixthsummit/ship-cache-redis": patch

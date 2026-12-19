@@ -1,4 +1,5 @@
 import type { MeterProvider } from "@opentelemetry/api";
+import { backoffDelay } from "@sixthsummit/ship-core";
 import type {
   JobBackend,
   JobCleanupResult,
@@ -17,8 +18,23 @@ import type {
   JobScheduleTrigger,
   JobWorkerMode,
   LockProvider,
-} from "@sixthsummit/ship-core";
-import { backoffDelay, DEFAULT_JOB_RETENTION, isLockProvider } from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
+
+const DEFAULT_JOB_RETENTION: JobRetention = Object.freeze({
+  completedMs: 7 * 24 * 60 * 60 * 1000,
+  deadLetteredMs: 30 * 24 * 60 * 60 * 1000,
+});
+
+function isLockProvider(value: unknown): value is LockProvider {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Reflect.get(value, "kind") === "ship.lock-provider" &&
+    typeof Reflect.get(value, "acquire") === "function" &&
+    typeof Reflect.get(value, "release") === "function"
+  );
+}
+
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { advisoryLockProvider } from "./advisory-lock.js";
 import { createDrizzleJobMetrics, type JobMetrics } from "./job-metrics.js";

@@ -193,4 +193,25 @@ describe('ApiClient', () => {
 
     await expect(api.get('/api/users')).rejects.toBe(programmerError);
   });
+
+  it('rejects immediately when given an already-aborted AbortSignal', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(api.get('/api/users', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    httpController.expectNone('/api/users');
+  });
+
+  it('cancels the in-flight HTTP request when the AbortSignal aborts', async () => {
+    const controller = new AbortController();
+    const promise = api.get('/api/search', { signal: controller.signal });
+    const req = httpController.expectOne('/api/search');
+
+    controller.abort();
+
+    expect(req.cancelled).toBe(true);
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });

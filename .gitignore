@@ -5,7 +5,6 @@ packages/*/lib/
 packages/*/.tsbuildinfo
 .env
 .cursor/server.log
-packages/core/templates/default/package-lock.json
 *.code-workspace
 
 # Edge smoke test artifacts

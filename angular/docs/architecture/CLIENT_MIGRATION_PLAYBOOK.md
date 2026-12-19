@@ -76,8 +76,7 @@ Characterization tests are temporary only when explicitly marked with a removal 
 
 - update to an exact prerelease/migration version on a branch;
 - install the generated application contract package and verify its graph hash;
-- use `/hono-v4` for untouched Hono calls or `/legacy-rest` for characterized pre-Hono URL
-  calls; do not route new operation calls through the root message-only client;
+- migrate each operation call onto the structural operation client rather than the root message-only client;
 - do not relax TypeScript/lint rules to make the upgrade compile;
 - keep mechanical dependency/generated changes separate from behavioral edits.
 

@@ -150,7 +150,7 @@ async sendSignInLink(): Promise<void> {
 }
 ```
 
-The conformance suite will skip the test for the unsupported flow if you set a flag on the test config — read the suite source (`packages/core/src/auth/adapters/conformance.spec.ts` in the framework repo) for the exact opt-out shape.
+The conformance suite will skip the test for the unsupported flow if you set a flag on the test config — read the suite source (`packages/angular/src/auth/adapters/conformance.spec.ts` in the framework repo) for the exact opt-out shape.
 
 ## Verification
 

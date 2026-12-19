@@ -1,5 +1,6 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
-import { constantTimeEqual, defineWebhookVerifier, utf8Bytes } from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
+import { constantTimeEqual, utf8Bytes } from "./webhook-crypto.js";
 
 /**
  * A dedicated, rotatable shared secret carried in one request header and

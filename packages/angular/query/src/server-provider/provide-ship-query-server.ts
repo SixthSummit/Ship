@@ -9,6 +9,7 @@ import {
   REQUEST,
 } from '@angular/core';
 import { QueryClient } from '@tanstack/angular-query-experimental';
+import { QUERY_STALE } from '../browser-provider/query-stale-tiers';
 import type { ShipQueryContext } from '../browser-provider/ship-query-context';
 import { SHIP_QUERY_CONTEXT } from '../browser-provider/ship-query-context-token';
 import { SHIP_QUERY_REGISTRATIONS } from '../browser-provider/ship-query-registrations';
@@ -42,7 +43,7 @@ export function provideShipQueryServer(config: ShipQueryServerConfig): Environme
         const queryClient = new QueryClient({
           defaultOptions: {
             queries: {
-              staleTime: 30000,
+              staleTime: QUERY_STALE.DEFAULT,
               gcTime: Infinity,
               retry: false,
               refetchOnMount: false,

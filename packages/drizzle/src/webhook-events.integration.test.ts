@@ -4,20 +4,12 @@ import {
   defineModule,
   defineOutbox,
   defineOutboxDispatcher,
-  defineWebhook,
-  defineWebhookCleanup,
-  defineWebhookReplay,
   effectDependency,
   humanActor,
   idempotencyStoreDependency,
   systemActor,
   unitOfWorkDependency,
   valueProvider,
-  WEBHOOK_REPLAY_PERMISSION,
-  webhookEventStoreDependency,
-  webhookIntent,
-  webhookSecret,
-  webhookVerifierToken,
 } from "@sixthsummit/ship-core";
 import { createHonoAdapter } from "@sixthsummit/ship-hono";
 import {
@@ -27,6 +19,17 @@ import {
   setupPostgresTestDb,
   truncateAll,
 } from "@sixthsummit/ship-testing";
+import {
+  defineWebhook,
+  defineWebhookCleanup,
+  defineWebhookReplay,
+  WEBHOOK_REPLAY_PERMISSION,
+  webhookEventStoreDependency,
+  webhookIntent,
+  webhookSecret,
+  webhooksExtension,
+  webhookVerifierToken,
+} from "@sixthsummit/ship-webhooks";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -138,6 +141,7 @@ function createProcess(options: ProcessOptions) {
   });
   const application = defineApp({
     id: "webhooks-integration",
+    extensions: [webhooksExtension()],
     modules: [
       defineModule({
         id: "ingress",

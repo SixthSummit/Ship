@@ -73,8 +73,7 @@ as `/operations`, `/auth`, `/forms`, `/upload`, `/download`, `/stream`, and
 
 ShipAngular is **frontend-only**. Its ShipAPI seam is the structural operation
 client from `@sixthsummit/ship-angular/operations`; stable operation IDs and
-client-safe contracts come from ShipAPI's compiled operation graph. The
-`/hono-v4` adapter exists only for migrating pinned legacy sites. Generic REST
+client-safe contracts come from ShipAPI's compiled operation graph. Generic REST
 helpers remain independent for third-party APIs.
 
 ## Configuration

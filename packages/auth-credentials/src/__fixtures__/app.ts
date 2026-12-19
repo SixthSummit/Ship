@@ -4,20 +4,20 @@ import {
   defineApp,
   defineModule,
   defineOperation,
-  jobBackendDependency,
-  mailLedgerDependency,
-  mailProviderDependency,
   type OperationActorInput,
   operationActor,
   permission,
-  startJobRuntime,
   valueProvider,
 } from "@sixthsummit/ship-core";
 import { createHonoAdapter, http } from "@sixthsummit/ship-hono";
+import { jobBackendDependency, jobsExtension, startJobRuntime } from "@sixthsummit/ship-jobs";
 import {
   createInMemoryMailLedger,
   defineMailDelivery,
   logMailProvider,
+  mailExtension,
+  mailLedgerDependency,
+  mailProviderDependency,
 } from "@sixthsummit/ship-mail";
 import { createInMemoryJobBackend } from "@sixthsummit/ship-testing/jobs";
 import { z } from "zod";
@@ -152,7 +152,7 @@ export function createFixture(options: FixtureOptions = {}) {
   const app = defineApp({
     id: "auth-fixture",
     modules: [auth, mailModule, appModule],
-    runtime: { workers: { mode: "api" } },
+    extensions: [jobsExtension({ workers: { mode: "api" } }), mailExtension()],
   });
   const resolveActor =
     options.resolveActor ??

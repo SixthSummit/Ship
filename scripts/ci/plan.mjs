@@ -20,8 +20,7 @@ export function classifyChanges(paths, full = false) {
     ) {
       plan.api = true;
       plan.angular = true;
-    } else if (/^(packages\/|modules\/|libraries\/|fixtures\/|scripts\/edge-smoke\/)/.test(file))
-      plan.api = true;
+    } else if (/^(packages\/|fixtures\/|scripts\/edge-smoke\/)/.test(file)) plan.api = true;
     else
       Object.keys(plan).forEach((key) => {
         plan[key] = true;

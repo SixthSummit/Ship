@@ -1,22 +1,21 @@
-import type { MailInterceptor, MailLedger, MailProvider } from "@sixthsummit/ship-core";
 import {
   defineApp,
-  defineMailer,
   defineModule,
   defineOperation,
-  jobBackendDependency,
   jsonValueSchema,
-  mailLedgerDependency,
-  mailProviderDependency,
   objectSchema,
   optionalSchema,
   permission,
   stringSchema,
   valueProvider,
 } from "@sixthsummit/ship-core";
+import { jobBackendDependency, jobsExtension } from "@sixthsummit/ship-jobs";
 import { createInMemoryJobBackend } from "@sixthsummit/ship-testing/jobs";
 import { z } from "zod";
 import { defineMailDelivery, type MailDeliveryOptions } from "../delivery.js";
+import { mailExtension, moduleMailers } from "../extension.js";
+import type { MailInterceptor, MailLedger, MailProvider } from "../mail.js";
+import { defineMailer, mailLedgerDependency, mailProviderDependency } from "../mail.js";
 import { defineMailPreview } from "../preview.js";
 
 export const accountsMailer = defineMailer({
@@ -110,7 +109,7 @@ export function createFixtureApplication(options: FixtureOptions) {
     providers: [],
     imports: ["mail"],
     exports: [],
-    mailers: [accountsMailer],
+    extensions: moduleMailers([accountsMailer]),
   });
   const billing = defineModule({
     id: "billing",
@@ -118,7 +117,7 @@ export function createFixtureApplication(options: FixtureOptions) {
     providers: [],
     imports: [],
     exports: [],
-    mailers: [billingMailer],
+    extensions: moduleMailers([billingMailer]),
   });
   const mail = defineModule({
     id: "mail",
@@ -131,6 +130,10 @@ export function createFixtureApplication(options: FixtureOptions) {
     imports: [],
     exports: [jobBackendDependency()],
   });
-  const app = defineApp({ id: "mail-fixture", modules: [accounts, billing, mail] });
+  const app = defineApp({
+    id: "mail-fixture",
+    modules: [accounts, billing, mail],
+    extensions: [jobsExtension(), mailExtension()],
+  });
   return { app, jobs, delivery, preview };
 }

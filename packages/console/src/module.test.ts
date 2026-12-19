@@ -3,31 +3,28 @@ import {
   createExecutor,
   defineActorResolver,
   defineApp,
-  defineChannel,
-  defineJob,
   defineModule,
   defineOperation,
   defineOutbox,
   defineOutboxDispatcher,
-  defineWebhook,
   effectDependency,
   idempotencyStoreDependency,
-  JOBS_MANAGE_PERMISSION,
-  jobBackendDependency,
   OUTBOX_MANAGE_PERMISSION,
   operationActor,
   outboxIntent,
   permission,
-  startJobRuntime,
   unitOfWorkDependency,
   valueProvider,
-  WEBHOOK_REPLAY_PERMISSION,
-  webhookEventStoreDependency,
-  webhookIntent,
-  webhookSecret,
-  webhookVerifierToken,
 } from "@sixthsummit/ship-core";
 import { createHonoAdapter, defineHonoCredentialAdapter } from "@sixthsummit/ship-hono";
+import {
+  defineJob,
+  JOBS_MANAGE_PERMISSION,
+  jobBackendDependency,
+  jobsExtension,
+  startJobRuntime,
+} from "@sixthsummit/ship-jobs";
+import { defineChannel, moduleChannels, realtimeExtension } from "@sixthsummit/ship-realtime";
 import {
   createInMemoryIdempotencyStore,
   createInMemoryJobBackend,
@@ -36,6 +33,15 @@ import {
   createInMemoryWebhookEventStore,
   fakeWebhookProvider,
 } from "@sixthsummit/ship-testing";
+import {
+  defineWebhook,
+  WEBHOOK_REPLAY_PERMISSION,
+  webhookEventStoreDependency,
+  webhookIntent,
+  webhookSecret,
+  webhooksExtension,
+  webhookVerifierToken,
+} from "@sixthsummit/ship-webhooks";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { InvalidConsoleDefinitionError } from "./errors.js";
@@ -156,7 +162,7 @@ function fixture(
     ],
     imports: [],
     exports: [unitOfWork, jobBackendDependency(), reportsOutbox.writer],
-    channels: [activity],
+    extensions: moduleChannels([activity]),
   });
   const paymentsDispatcher = defineOutboxDispatcher(paymentsOutbox, {
     batchSize: 10,
@@ -204,7 +210,11 @@ function fixture(
   const app = defineApp({
     id: "console-fixture",
     modules: [reportsModule, paymentsModule, console],
-    runtime: { workers: { mode: "api" } },
+    extensions: [
+      jobsExtension({ workers: { mode: "api" } }),
+      realtimeExtension(),
+      webhooksExtension(),
+    ],
   });
   return { app, console, jobs, payments, reports, events, realtime, executor: createExecutor(app) };
 }
@@ -475,6 +485,7 @@ describe("defineConsoleModule", () => {
     const bare = { ...harness.jobs, introspection: undefined };
     const app = defineApp({
       id: "bare",
+      extensions: [jobsExtension()],
       modules: [
         defineModule({
           id: "reports",

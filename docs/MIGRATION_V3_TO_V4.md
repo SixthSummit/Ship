@@ -1008,12 +1008,9 @@ an artifact that differs from the reviewed manifest.
 
 ## Compatibility boundary
 
-`@sixthsummit/ship-api`, route-first Hono, `hc<typeof app>()`,
-`DrizzleEntityService`, legacy generators, and monolithic jobs/cache/storage stay
-supported through the v4 migration window. New operation work should not extend
-those abstractions or create a second source of truth. Removal is no earlier than
-v5 and requires a measured deprecation window and replacement evidence.
-
-For package ownership and compatibility promises, read
+The v4 compatibility layer (`@sixthsummit/ship-api`, route-first Hono,
+`hc<typeof app>()`, `DrizzleEntityService`, legacy generators, and monolithic
+jobs/cache/storage) has been removed in v5. Applications migrating directly
+from v3/v4 should target the focused operation-kernel packages. See
 [Public API surface](PUBLIC_API_SURFACE.md), [Versioning](VERSIONING.md), and
 [ADR-0012](rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md).

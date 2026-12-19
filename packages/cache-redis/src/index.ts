@@ -1,5 +1,20 @@
-import type { CacheBackend, CacheBackendHealth, CacheStoreOptions } from "@sixthsummit/ship-core";
-import { createSingleFlight } from "@sixthsummit/ship-core";
+import type { CacheBackend, CacheBackendHealth, CacheStoreOptions } from "@sixthsummit/ship-cache";
+import { createSingleFlight } from "@sixthsummit/ship-cache";
+
+export type {
+  ShipRedisClient,
+  ShipRedisClientConstructor,
+  ShipRedisClientOptions,
+  ShipRedisClientRole,
+  ShipRedisStack,
+  ShipRedisStackOptions,
+} from "./stack.js";
+export {
+  createShipRedisStack,
+  DEFAULT_REDIS_KEEP_ALIVE_MS,
+  SHIP_REDIS_FAIL_FAST_OPTIONS,
+  SHIP_REDIS_RETRY_FOREVER_OPTIONS,
+} from "./stack.js";
 
 /**
  * The Redis surface this adapter touches. Any client implementing it works:

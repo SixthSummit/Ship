@@ -1,13 +1,7 @@
 # Managed storage
 
 Declared attachments, signed direct uploads, lazy image variants and durable
-purge for operation applications, plus the compatibility `StorageService`
-adapters the monolithic package still ships.
-
-> **Target architecture:** the first half of this page describes the
-> `attachment` capability ([ADR-0022](../../rearchitecture/decisions/0022-declared-managed-storage.md))
-> for `@sixthsummit/ship-core` applications. The second half documents the
-> compatibility adapters and applies only to `@sixthsummit/ship-api` code.
+purge for operation applications ([ADR-0022](../../rearchitecture/decisions/0022-declared-managed-storage.md)).
 
 ## Declaring an attachment
 
@@ -259,63 +253,3 @@ await client.call("portfolio.attach-photo", { params, body: { objectId: object.o
 
 `status`, `pending`, `progress`, `result`, `error` and `intent` are signals;
 `cancel()` aborts the transfer. The provider-origin allowlist is required.
-
-## Compatibility adapters (`@sixthsummit/ship-api`)
-
-> **Compatibility feature:** these storage services remain available from the
-> monolithic v4 package. New operation applications declare attachments as
-> described above.
-
-The `StorageService` interface, the three adapters that ship (Disk / S3 / GCS), key-prefix scoping for multi-tenancy, signed URLs, and what each backend gets right and wrong.
-
-### The interface
-
-```ts
-type StorageBody = Buffer | Uint8Array | ReadableStream | Blob | File;
-
-interface StorageObjectMeta {
-  key: string;
-  size: number;
-  contentType?: string;
-  lastModified?: Date;
-  etag?: string;
-  metadata?: Record<string, string>;
-}
-
-interface StorageService {
-  put(key: string, body: StorageBody, opts?: PutOptions): Promise<StorageObjectMeta>;
-  get(key: string): Promise<GetResult | null>;
-  exists(key: string): Promise<boolean>;
-  delete(key: string): Promise<void>;
-  list(prefix?: string, opts?: ListOptions): Promise<ListResult>;
-  signedUrl?(key: string, opts?: SignedUrlOptions): Promise<string>;
-}
-```
-
-`signedUrl` is optional — `DiskStorageAdapter` doesn't implement it (no built-in file server, and writing an ad-hoc one risks public-read exposure). The two cloud adapters do.
-
-### Disk — local development
-
-```ts
-import { DiskStorageAdapter } from "@sixthsummit/ship-api/app/services/storage/DiskStorageAdapter";
-
-const storage = new DiskStorageAdapter({ rootDir: "/var/uploads" });
-
-await storage.put("avatars/123.png", buffer, { contentType: "image/png" });
-const result = await storage.get("avatars/123.png");
-// result.body is a ReadableStream; result.meta is StorageObjectMeta
-```
-
-Stores objects at `<rootDir>/<key>` with metadata in a sibling `.meta.json`
-file. Keys with `..` segments throw before any FS call, and the adapter
-validates the resolved path stays inside `rootDir`. There is no `signedUrl`;
-mount the directory behind an authenticated route rather than exposing it.
-
-### S3 and GCS — production
-
-`S3StorageAdapter({ client, bucket, keyPrefix? })` and
-`GCSStorageAdapter({ bucket, keyPrefix? })` wrap the official SDK clients.
-`keyPrefix` scopes every key (for example per tenant) and `signedUrl` issues
-time-limited GET or PUT URLs. The compatibility adapters do not own an object
-lifecycle: cleanup, orphan handling and variants remain application code,
-which is what the managed capability above replaces.

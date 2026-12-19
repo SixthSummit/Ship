@@ -23,8 +23,7 @@ ShipAngular is frontend-only. ShipAPI remains a separate backend framework and r
 - Never import a composed Hono app, ShipAPI runtime, Drizzle schema, server auth provider,
   Node runtime, or server observability package into browser code.
 
-Hono v4 is temporary compatibility under `/hono-v4`; route-tree knowledge stays in the
-application-owned mapping. Generic third-party REST remains separate.
+Generic third-party REST remains separate.
 
 ## Public/package surface
 

@@ -86,13 +86,9 @@ export const idempotencyInterceptor: HttpInterceptorFn = (req, next) => {
  * Use at the `hc()` call site:
  *
  * ```ts
- * import { hc } from '@sixthsummit/ship-api/client';
  * import { withIdempotency } from '@sixthsummit/ship-angular';
  *
- * export const api = hc<ShipApiClient>(env.apiBase, {
- *   init: { credentials: 'include' },
- *   fetch: withIdempotency(fetch),
- * });
+ * export const wrappedFetch = withIdempotency(fetch);
  * ```
  *
  * Same rules as the interceptor: only POST / PATCH / PUT, skip when an
