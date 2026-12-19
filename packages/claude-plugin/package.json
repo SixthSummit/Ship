@@ -1,0 +1,60 @@
+{
+  "name": "@sixthsummit/ship-claude-plugin",
+  "version": "0.1.0",
+  "description": "Lean Claude Code plugin for the ShipAPI operation kernel (ADR-0020): one skill, four evidence-driven commands, and MCP wiring",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js",
+      "default": "./lib/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    ".claude-plugin/",
+    ".mcp.json",
+    "skills/",
+    "commands/",
+    "lib/",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean-package.mjs && tsc -p tsconfig.json",
+    "type-check": "tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run --root ../.. packages/claude-plugin/src",
+    "test:coverage": "vitest run --root ../.. packages/claude-plugin/src --coverage"
+  },
+  "peerDependencies": {
+    "@sixthsummit/ship-mcp-server": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@sixthsummit/ship-mcp-server": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "ship-api",
+    "claude-code",
+    "claude-code-plugin",
+    "mcp",
+    "operation-kernel"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SixthSummit/Ship.git",
+    "directory": "packages/claude-plugin"
+  }
+}

@@ -17,8 +17,9 @@ pnpm dlx "@sixthsummit/ship-cli@<exact-version>" create my-api --skip-install
 The focused command creates one minimal, tested application shape. It writes a
 public health operation, Hono projection, direct and HTTP tests, strict
 TypeScript, Biome, 80% coverage thresholds, graph/contract scripts,
-`AGENTS.md`, `.gitmessage`, and a pull-request template. It installs with pnpm
-unless `--skip-install` is present.
+`AGENTS.md`, `.claude/skills/ship-operation-kernel/SKILL.md`, `.gitmessage`,
+and a pull-request template. It installs with pnpm unless `--skip-install` is
+present.
 
 The build-generated release manifest pins `@sixthsummit/ship-core`,
 `@sixthsummit/ship-hono`, `@sixthsummit/ship-contract`, and the CLI to the exact
@@ -119,8 +120,13 @@ external integrations consume the OpenAPI 3.1 projection. To verify committed
 artifacts in CI, run the command and `git diff --exit-code -- .ship/`.
 
 The `check`, `inspect`, `affected`, and `contract` implementations are also
-available programmatically from `@sixthsummit/ship-cli`. Structured diagnostics
-and exit classes are part of that package's typed surface.
+available programmatically from `@sixthsummit/ship-cli`. The shared inspection
+core powering both the CLI and `@sixthsummit/ship-mcp-server` is exported from
+`@sixthsummit/ship-cli/inspect` (`inspectCheckApp`, `listOperations`,
+`inspectNode`, `inspectAffected`, `inspectContract`). Structured diagnostics
+and exit classes are part of that package's typed surface. See
+[MCP & agent tooling](docs/v4/tooling/agent-tooling.md) for the stdio MCP server
+and lean Claude Code plugin.
 
 
 ## Source

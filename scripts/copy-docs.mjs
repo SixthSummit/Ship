@@ -76,6 +76,7 @@ const ALLOW_LIST = [
 
   // Tooling
   { src: "docs/v4/tooling/cli.md", target: "tooling/cli.md" },
+  { src: "docs/v4/tooling/agent-tooling.md", target: "tooling/agent-tooling.md" },
 
   // Kernel Capabilities & Adapters
   { src: "docs/v4/features/observability.md", target: "features/observability.md" },

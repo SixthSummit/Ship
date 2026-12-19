@@ -70,7 +70,10 @@ export default defineConfig({
         },
         {
           label: "Tooling",
-          items: [{ label: "CLI reference", slug: "tooling/cli" }],
+          items: [
+            { label: "CLI reference", slug: "tooling/cli" },
+            { label: "MCP & agent tooling", slug: "tooling/agent-tooling" },
+          ],
         },
         {
           label: "Reference",
