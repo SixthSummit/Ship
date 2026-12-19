@@ -88,24 +88,9 @@ The main `package.json` is configured for optimal consumption:
 ### Importing the Library
 
 ```typescript
-// Barrel — semver-stable public surface
-import {
-  createApp,
-  registerErrorHandlers,
-  httpLogger,
-  requireAuth,
-  requirePermission,
-  validate,
-  DrizzleEntityService,
-  AppError,
-  NotFoundError,
-} from "@sixthsummit/ship-api";
-
-// Subpath — typed-client bundle (no runtime deps)
-import { hc } from "@sixthsummit/ship-api/client";
-
-// Subpath — observability (when you need direct logger / OTel access)
-import { logger } from "@sixthsummit/ship-api/observability/logger";
+import { defineApp, defineModule, defineOperation, publicAccess } from "@sixthsummit/ship-core";
+import { createHonoAdapter, http } from "@sixthsummit/ship-hono";
+import { createHttpOperationClient } from "@sixthsummit/ship-contract";
 ```
 
 ### Development Workflow

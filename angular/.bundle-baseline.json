@@ -252,39 +252,11 @@
       "raw": 7206,
       "gz": 2399,
       "br": 1986
-    },
-    {
-      "name": "@sixthsummit/ship-angular/hono-v4 (runtime)",
-      "fileCount": 1,
-      "raw": 5939,
-      "gz": 1718,
-      "br": 1431
-    },
-    {
-      "name": "@sixthsummit/ship-angular/hono-v4 (types)",
-      "fileCount": 1,
-      "raw": 3139,
-      "gz": 1133,
-      "br": 915
-    },
-    {
-      "name": "@sixthsummit/ship-angular/legacy-rest (runtime)",
-      "fileCount": 1,
-      "raw": 6119,
-      "gz": 1797,
-      "br": 1510
-    },
-    {
-      "name": "@sixthsummit/ship-angular/legacy-rest (types)",
-      "fileCount": 1,
-      "raw": 3942,
-      "gz": 1363,
-      "br": 1111
     }
   ],
   "totals": {
-    "raw": 783676,
-    "gz": 190670,
-    "br": 162643
+    "raw": 764537,
+    "gz": 184659,
+    "br": 157676
   }
 }

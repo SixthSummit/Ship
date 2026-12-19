@@ -40,7 +40,7 @@ describe("getTracer", () => {
   });
 
   it("uses the framework default tracer name when called with no args", () => {
-    expect(TRACER_NAME).toBe("@sixthsummit/ship-api");
+    expect(TRACER_NAME).toBe("@sixthsummit/ship-core");
     const tracer = getTracer();
     const span = tracer.startSpan("named");
     span.end();

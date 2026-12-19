@@ -29,8 +29,6 @@
       "@sixthsummit/ship-angular": ["./src/public-api.ts"],
       "@sixthsummit/ship-angular/operations": ["./operations/src/public-api.ts"],
       "@sixthsummit/ship-angular/ship-api": ["./ship-api/src/public-api.ts"],
-      "@sixthsummit/ship-angular/hono-v4": ["./hono-v4/src/public-api.ts"],
-      "@sixthsummit/ship-angular/legacy-rest": ["./legacy-rest/src/public-api.ts"],
       "@sixthsummit/ship-angular/auth": ["./auth/src/public-api.ts"],
       "@sixthsummit/ship-angular/firebase-auth": ["./firebase-auth/src/public-api.ts"],
       "@sixthsummit/ship-angular/download": ["./download/src/public-api.ts"],

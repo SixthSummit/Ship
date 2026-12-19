@@ -35,22 +35,21 @@ export type ShipApiClientFactory<T> = (req: Request | null) => T;
  *
  * The factory receives the SSR `Request` when one exists; build the client
  * inside the factory so request-scoped concerns flow through. The framework
- * never imports `hc` itself — that comes from `@sixthsummit/ship-api/client`
- * in the consumer's app, which keeps the framework free of a runtime
- * dependency on ShipAPI.
+ * never imports the transport client itself — that comes from
+ * `@sixthsummit/ship-contract` in the consumer's app, which keeps the framework
+ * free of a runtime dependency on ShipAPI.
  *
  * @example Default token
  * ```ts
  * import { provideShipApiClient } from '@sixthsummit/ship-angular';
- * import { hc } from '@sixthsummit/ship-api/client';
- * import type { ShipApiClient } from '@my-org/api';
+ * import { createHttpOperationClient } from '@sixthsummit/ship-contract';
+ * import { clientContract, type AppContract } from '@my-org/api-contract';
  *
- * provideShipApiClient<ReturnType<typeof hc<ShipApiClient>>>((req) =>
- *   hc<ShipApiClient>(env.apiBase, {
- *     init: {
- *       credentials: 'include',
- *       headers: req ? { cookie: req.headers.get('cookie') ?? '' } : {},
- *     },
+ * provideShipApiClient((req) =>
+ *   createHttpOperationClient<AppContract>(clientContract, {
+ *     baseUrl: env.apiBase,
+ *     credentials: 'include',
+ *     headers: req ? { cookie: req.headers.get('cookie') ?? '' } : {},
  *   })
  * );
  * ```
@@ -58,14 +57,14 @@ export type ShipApiClientFactory<T> = (req: Request | null) => T;
  * @example Typed app-side token (no inject cast required)
  * ```ts
  * import { InjectionToken } from '@angular/core';
- * import { hc } from '@sixthsummit/ship-api/client';
- * import type { ShipApiClient } from '@my-org/api';
+ * import { createHttpOperationClient } from '@sixthsummit/ship-contract';
+ * import { clientContract, type AppContract } from '@my-org/api-contract';
  *
- * type Api = ReturnType<typeof hc<ShipApiClient>>;
+ * type Api = ReturnType<typeof createHttpOperationClient<AppContract>>;
  * export const API = new InjectionToken<Api>('API');
  *
  * // In providers:
- * provideShipApiClient<Api>((req) => hc<ShipApiClient>(env.apiBase, ...), API);
+ * provideShipApiClient<Api>((req) => createHttpOperationClient<AppContract>(clientContract, ...), API);
  *
  * // In services:
  * private api = inject(API); // typed, no cast

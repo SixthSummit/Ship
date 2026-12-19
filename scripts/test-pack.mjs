@@ -6,46 +6,18 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { assertConsumerPinShape, assertSingleCopies } from "./installed-copies.mjs";
+import { SHIP_API_PACKAGE_DIRECTORIES } from "./release-candidate.mjs";
 
-const PACKAGE_DIRECTORIES = [
-  "kernel",
-  "hono",
-  "drizzle",
-  "contract",
-  "cli",
-  "auth-firebase",
-  "cache-redis",
-  "observability-otel",
-  "testing",
-  "realtime-socketio",
-  "push",
-  "mail",
-  "rich-text",
-  "webhooks",
-  "jobs-bullmq",
-  "schema-lint",
-  "storage",
-  "console",
-  "auth-credentials",
-  "mcp-server",
-  "claude-plugin",
-  "core",
-];
-const ASSET_SOURCE_ROOTS = new Map([
-  ["@sixthsummit/ship-api", ["templates/", "lib/modules/", "lib/libraries/"]],
-  ["@sixthsummit/ship-cli", ["templates/"]],
-]);
+const ASSET_SOURCE_ROOTS = new Map([["@sixthsummit/ship-cli", ["templates/"]]]);
 // Packages whose types, runtime guards and process-wide registries must exist exactly once per
 // app: the Ship singletons and the shared runtimes consumers import themselves (docs/VERSIONING.md).
-// Every other packed package must take them as peers; only the compatibility distribution
-// (which an app may install on its own) keeps them as regular dependencies.
+// Every packed package must take them as peers.
 const SINGLETON_PACKAGES = [
   "@sixthsummit/ship-core",
   "@sixthsummit/ship-hono",
   "hono",
   "drizzle-orm",
 ];
-const SINGLETON_REGULAR_DEPENDENTS = new Set(["@sixthsummit/ship-api"]);
 const FORBIDDEN_FILE_PATTERN =
   /(?:^|\/)(?:__tests__)(?:\/|$)|\.(?:test|integration\.test|parity\.test|typecheck)\.[^.\/]+(?:\.|$)|(?:^|\/)\.tsbuildinfo$/u;
 
@@ -119,7 +91,7 @@ try {
 
 async function packAndVerifyPackages() {
   const artifacts = new Map();
-  for (const directoryName of PACKAGE_DIRECTORIES) {
+  for (const directoryName of SHIP_API_PACKAGE_DIRECTORIES) {
     const packageDirectory = resolve(repoRoot, "packages", directoryName);
     const manifest = JSON.parse(await readFile(resolve(packageDirectory, "package.json"), "utf8"));
     const pack = JSON.parse(
@@ -156,7 +128,6 @@ async function verifySingleFrameworkCopy(artifacts) {
     const packedManifest = JSON.parse(
       run("tar", ["-xOzf", pack.filename, "package/package.json"], fixtureDirectory, true),
     );
-    if (SINGLETON_REGULAR_DEPENDENTS.has(packedManifest.name)) continue;
     for (const name of SINGLETON_PACKAGES) {
       if (packedManifest.dependencies?.[name] || packedManifest.optionalDependencies?.[name]) {
         throw new Error(
@@ -166,6 +137,12 @@ async function verifySingleFrameworkCopy(artifacts) {
     }
   }
 
+  const sharedRuntimePeers = {
+    hono: artifacts.get("@sixthsummit/ship-hono").manifest.peerDependencies.hono,
+    "drizzle-orm": artifacts.get("@sixthsummit/ship-drizzle").manifest.peerDependencies[
+      "drizzle-orm"
+    ],
+  };
   await mkdir(npmConsumerDirectory);
   await writeFile(
     resolve(npmConsumerDirectory, "package.json"),
@@ -174,9 +151,12 @@ async function verifySingleFrameworkCopy(artifacts) {
         name: "ship-api-packed-npm-consumer",
         private: true,
         type: "module",
-        dependencies: Object.fromEntries(
-          [...artifacts.entries()].map(([name, { pack }]) => [name, `file:${pack.filename}`]),
-        ),
+        dependencies: {
+          ...Object.fromEntries(
+            [...artifacts.entries()].map(([name, { pack }]) => [name, `file:${pack.filename}`]),
+          ),
+          ...sharedRuntimePeers,
+        },
       },
       null,
       2,
@@ -241,6 +221,12 @@ async function createConsumer(artifacts) {
   const localPackages = Object.fromEntries(
     [...artifacts.entries()].map(([name, { pack }]) => [name, `file:${pack.filename}`]),
   );
+  const sharedRuntimePeers = {
+    hono: artifacts.get("@sixthsummit/ship-hono").manifest.peerDependencies.hono,
+    "drizzle-orm": artifacts.get("@sixthsummit/ship-drizzle").manifest.peerDependencies[
+      "drizzle-orm"
+    ],
+  };
   const rootManifest = JSON.parse(await readFile(resolve(repoRoot, "package.json"), "utf8"));
   await writeFile(
     resolve(consumerDirectory, "package.json"),
@@ -250,7 +236,7 @@ async function createConsumer(artifacts) {
         private: true,
         type: "module",
         packageManager: rootManifest.packageManager,
-        dependencies: localPackages,
+        dependencies: { ...localPackages, ...sharedRuntimePeers },
         devDependencies: { typescript: rootManifest.devDependencies.typescript },
         pnpm: { overrides: localPackages },
       },
@@ -453,8 +439,6 @@ import { createHonoAdapter, http } from "@sixthsummit/ship-hono";
 import { createExecutor, defineApp, defineModule, defineOperation, effectDependency, publicAccess, valueProvider } from "@sixthsummit/ship-core";
 import { isOtelDisabledByEnv } from "@sixthsummit/ship-observability-otel/sdk";
 import { runParityFixture } from "@sixthsummit/ship-testing/parity";
-import { createApp } from "@sixthsummit/ship-api";
-import { InMemorySlidingWindowBackend, RedisSlidingWindowBackend } from "@sixthsummit/ship-api/rate-limit";
 
 const outputSchema = {
   "~standard": {
@@ -510,26 +494,15 @@ const parity = await runParityFixture(adapter, {
   request: { method: "GET", path: "/packed" },
   checks: [{ path: "status", equals: 200 }, { path: "body.ok", equals: true }],
 });
-const legacy = createApp();
-legacy.get("/legacy", (context) => context.json({ ok: true }));
-const legacyResponse = await legacy.request("/legacy");
-const redisRateLimit = new RedisSlidingWindowBackend({
-  client: { eval: async () => [1, 1, 5, 1_060_000] },
-  keyPrefix: "packed:",
-});
-const redisVerdict = await redisRateLimit.check({ key: "actor:1", windowMs: 60_000, max: 5, now: 1_000_000 });
-const memoryVerdict = await new InMemorySlidingWindowBackend().check({ key: "actor:1", windowMs: 60_000, max: 5, now: 1_000_000 });
 
 if (
   !result.ok || result.data.ok !== true ||
   response.status !== 200 || !remote.ok || remote.data.ok !== true ||
   openapi["x-ship-app-id"] !== contract.appId || "fingerprint" in contract ||
   page.items[0]?.id !== "record-1" || credential?.token !== "packed-token" ||
-  typeof isOtelDisabledByEnv !== "function" || !parity.passed || legacyResponse.status !== 200 ||
+  typeof isOtelDisabledByEnv !== "function" || !parity.passed ||
   recordedEffects.join(",") !== "packed.read,packed.read,packed.read,packed.read" ||
-  application.graph.operations[0].effects[0]?.id !== "audit.record" ||
-  !redisVerdict.allowed || redisVerdict.resetAtMs !== 1_060_000 ||
-  !memoryVerdict.allowed || memoryVerdict.used !== 1
+  application.graph.operations[0].effects[0]?.id !== "audit.record"
 ) throw new Error("packed package graph runtime smoke failed");
 `;
 }
@@ -569,18 +542,12 @@ function typecheckFixture() {
   return `import { type ClientContract, createHttpOperationClient } from "@sixthsummit/ship-contract";
 import type { ApplicationContractOf } from "@sixthsummit/ship-contract/application";
 import type { GraphCliDiagnostic } from "@sixthsummit/ship-cli/graph";
-import { RedisSlidingWindowBackend, type RateLimitBackend, type RedisEvalClient, type RedisSlidingWindowBackendOptions } from "@sixthsummit/ship-api/rate-limit";
 import contract from "./.ship/contract.json" with { type: "json" };
 import type { app } from "./ship.config.js";
 
 const diagnostic: GraphCliDiagnostic = { code: "TEST", severity: "error", message: "test", hint: "test" };
-const redisClient: RedisEvalClient = { eval: async () => [1, 1, 5, 1_060_000] };
-const redisOptions: RedisSlidingWindowBackendOptions = { client: redisClient };
-const limiter: RateLimitBackend = new RedisSlidingWindowBackend(redisOptions);
 const client = createHttpOperationClient<ApplicationContractOf<typeof app>>(contract as ClientContract, { baseUrl: "https://api.example.test" });
 async function verify(): Promise<void> {
-  const verdict = await limiter.check({ key: "actor:1", windowMs: 60_000, max: 5, now: 1_000_000 });
-  verdict.allowed satisfies boolean;
   const result = await client.call("packed.read", {});
   if (result.ok) result.data.ok satisfies true;
   // @ts-expect-error operation ids remain exact across the packed boundary

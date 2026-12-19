@@ -44,7 +44,7 @@ Declared capabilities ship as focused packages, each with a feature page under
 
 ## Packages and documentation
 
-- [ShipAPI](API_README.md): operation kernel, HTTP transport, contracts, adapters, and the compatibility API distribution. Source: `packages/`, `modules/`, and `libraries/`.
+- [ShipAPI](API_README.md): operation kernel, HTTP transport, contracts, and focused adapters. Source: `packages/`.
 - [ShipAngular](angular/README.md): signal-first Angular framework and typed operation clients. Source: `packages/angular/`.
 - [Web Push](angular/docs/guides/WEB_PUSH.md): optional Angular PWA notifications and a Node VAPID sender.
 - Documentation sites: `apps/docs/` (API) and `apps/angular-docs/` (Angular). Canonical content is in `docs/` and `angular/docs/`.

@@ -15,9 +15,6 @@ const manifests = await Promise.all(
   ),
 );
 const rootManifest = JSON.parse(await readFile(resolve(repositoryRoot, "package.json"), "utf8"));
-const coreManifest = JSON.parse(
-  await readFile(resolve(repositoryRoot, "packages/core/package.json"), "utf8"),
-);
 const cliManifest = JSON.parse(
   await readFile(resolve(repositoryRoot, "packages/cli/package.json"), "utf8"),
 );
@@ -26,17 +23,25 @@ const honoPeerRange = honoManifest?.peerDependencies?.hono;
 if (typeof honoPeerRange !== "string" || !honoPeerRange.startsWith("^")) {
   throw new Error("@sixthsummit/ship-hono must declare hono as a caret peer dependency");
 }
+const honoNodeServerRange = rootManifest.devDependencies?.["@hono/node-server"];
+if (typeof honoNodeServerRange !== "string" || honoNodeServerRange.length === 0) {
+  throw new Error('root package.json must declare devDependencies["@hono/node-server"]');
+}
+const zodRange = rootManifest.devDependencies?.zod;
+if (typeof zodRange !== "string" || zodRange.length === 0) {
+  throw new Error("root package.json must declare devDependencies.zod");
+}
 
 const manifest = {
   schemaVersion: 1,
   packageManager: rootManifest.packageManager,
   packages: Object.fromEntries(manifests.map(({ name, version }) => [name, version])),
   dependencies: {
-    "@hono/node-server": coreManifest.dependencies["@hono/node-server"],
+    "@hono/node-server": honoNodeServerRange,
     // The scaffold owns the Hono copy: a caret range inside ship-hono's peer
     // range, next to exact Ship pins, so the two cannot drift apart.
     hono: honoPeerRange,
-    zod: coreManifest.dependencies.zod,
+    zod: zodRange,
   },
   devDependencies: {
     "@biomejs/biome": rootManifest.devDependencies["@biomejs/biome"],

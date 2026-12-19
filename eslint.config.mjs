@@ -76,18 +76,11 @@ export default [
     rules: architectureRules,
   },
   {
-    files: [
-      "packages/core/src/app/db/**",
-      "packages/drizzle/src/**",
-      "packages/auth-credentials/src/drizzle.ts",
-      "packages/core/src/app/services/DrizzleEntityService.ts",
-      "packages/core/src/app/auth/jwt/DrizzleRefreshTokenStore.ts",
-      "modules/**/schema.ts",
-    ],
+    files: ["packages/drizzle/src/**", "packages/auth-credentials/src/drizzle.ts"],
     rules: { "@typescript-eslint/no-restricted-imports": "off" },
   },
   {
-    files: ["packages/core/src/hono/**", "packages/hono/src/**"],
+    files: ["packages/hono/src/**"],
     rules: {
       // This is the one transport boundary responsible for translating raw
       // Hono input into operation input before kernel validation.

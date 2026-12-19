@@ -119,11 +119,3 @@ The repository exposes a narrow capability, the Drizzle adapter provides it
 inside the declared unit of work, and the integration test uses disposable
 PostgreSQL. Authentication and external effects follow the same dependency
 pattern.
-
-## Compatibility applications
-
-Existing v4 alpha applications can retain the monolithic
-`@sixthsummit/ship-api` layout, route-first Hono modules,
-`DrizzleEntityService`, generated `module.json`, and `hc<typeof app>()` during
-incremental migration. That layout is a supported compatibility tier, not the
-canonical structure for new operation-native services.

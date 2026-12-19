@@ -8,6 +8,7 @@ export const SHIP_API_PACKAGE_DIRECTORIES = Object.freeze([
   "contract",
   "cli",
   "auth-firebase",
+  "auth-credentials",
   "cache-redis",
   "observability-otel",
   "testing",
@@ -15,12 +16,11 @@ export const SHIP_API_PACKAGE_DIRECTORIES = Object.freeze([
   "push",
   "mail",
   "rich-text",
+  "webhooks",
   "jobs-bullmq",
   "schema-lint",
   "storage",
-  "mcp-server",
-  "claude-plugin",
-  "core",
+  "console",
 ]);
 
 const SHA256_PATTERN = /^sha256:[a-f0-9]{64}$/u;

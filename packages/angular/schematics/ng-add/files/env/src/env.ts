@@ -10,7 +10,7 @@ import { defineEnv } from '@SixthSummit/Ship';
  * (gitignored) and read via `import.meta.env` (Vite) or `process.env`
  * (Node). The framework's `defineEnv()` validates whichever you pass in.
  *
- * @see https://github.com/SixthSummit/Ship/blob/v4/packages/core/src/env/defineEnv.ts
+ * @see https://github.com/SixthSummit/Ship/blob/dev/packages/angular/src/env/defineEnv.ts
  */
 const schema = z.object({
   production: z.boolean(),

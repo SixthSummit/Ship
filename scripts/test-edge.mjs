@@ -38,9 +38,6 @@ for (const requiredSource of [
   }
 }
 for (const forbidden of [
-  "packages/core/src/kernel/",
-  "packages/core/src/hono/",
-  "packages/core/src/contract/",
   "packages/contract/src/project.ts",
   "packages/contract/src/openapi.ts",
   "packages/contract/src/schema.ts",

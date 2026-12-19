@@ -13,7 +13,7 @@
 | Kernel | Typed operations/modules/providers, deterministic graph, direct executor, stable diagnostics and errors |
 | Access | Actor/identity split, permission policies, direct/HTTP enforcement, Firebase adapter |
 | HTTP | Hono projection, stable wire errors, JSON/text/binary responses, bounded JSON/raw/multipart requests |
-| Cross-origin policy | `createHonoAdapter({ cors })` with the compat `CorsOptions` shape and wildcard-plus-credentials guard, preflights on every projected route, `X-Request-Id` exposed by default, scaffold wiring from `CORS_ORIGINS`, golden-consumer coverage (SAPI-760) |
+| Cross-origin policy | `createHonoAdapter({ cors })` with wildcard-plus-credentials guard, preflights on every projected route, `X-Request-Id` exposed by default, scaffold wiring from `CORS_ORIGINS`, golden-consumer coverage (SAPI-760) |
 | Shared runtime peers | `hono`, `drizzle-orm` and `ioredis` are peer dependencies of the adapters that return or accept their instances; scaffold and golden consumers pin Ship packages exactly with a caret `hono`; pack and consumer gates enforce one copy (SAPI-761, `docs/VERSIONING.md`) |
 | Database | Executable read/write unit of work, nested rollback policy, explicit repositories/projections, tenant capabilities; ADR-0027 declared isolation level (`read committed` / `repeatable read` / `serializable`, outermost scope only) and executor-owned retry on serialization failure, deadlock or a listed declared error code with a fresh unit of work, bounded attempts, jittered backoff and `attempts` on the result; real-PostgreSQL serializable-conflict evidence and the customized golden consumer's serializable document save |
 | Contracts | Browser-safe structural client, deterministic merge-friendly manifest (no stored digest; `fingerprintClientContract()` computes one), codecs, OpenAPI 3.1 |
@@ -33,7 +33,7 @@
 | Credential auth | ADR-0025: `@sixthsummit/ship-auth-credentials` with register, verification, sign-in with lockout, sessions and revoke-all, password reset, password change with session rotation, change-email, TOTP MFA and recovery codes as declared operations; an actor provider beside Firebase; policies as configuration; package-owned tables through gated migrations with once-only conditional writes proven by a store conformance suite in memory and on PostgreSQL; rate limiting through the pre-validation hook; the console auth-audit extension; Angular sign-in, MFA, recovery and audit screens; customized golden consumer coverage. Held at proof stage per the two-consumer rule |
 | Schema safety | ADR-0021: `@sixthsummit/ship-schema-lint` migration linter enforcing the production column rules with recipes and justified allowlist, `pg_catalog` snapshot drift check, gated release preset refusing boot-time migration, boot guard, composite GitHub Action, per-rule fixtures, real-PostgreSQL hand-edit detection and the customized golden consumer wired end to end |
 | Governance | RFC, 24 accepted ADRs plus one superseded (ADR-0002) and one proposed (ADR-0020), program changelog, commit/PR templates, release boundary |
-| Public docs | Quick start, structure, HTTP, client, Angular, and mobile guides target the operation kernel; monolithic pages identify their compatibility status |
+| Public docs | Quick start, structure, HTTP, client, Angular, and mobile guides target the operation kernel |
 
 ## Framework verification
 
@@ -49,7 +49,6 @@ catalogs, rollout status, and deployment receipts do not belong in this reposito
 ## Remaining boundaries
 
 - Advanced form projection remains limited to the documented primitive subset.
-- Compatibility APIs remain supported through their declared deprecation window.
 - Each new adapter or capability requires executable conformance evidence.
 - Package publication and application deployment are separate decisions.
 

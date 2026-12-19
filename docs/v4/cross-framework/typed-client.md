@@ -1,8 +1,6 @@
 # Typed operation client
 
-ShipAPI's target client contract is the compiled operation graph—not Hono's chained route type. One operation declaration now drives direct execution, Hono routing, a deterministic client manifest, OpenAPI, and the default Fetch client.
-
-The older `hc<typeof app>()` client remains available through `@sixthsummit/ship-api/client` during the v4 transition. Treat it as a compatibility surface, not the architecture for new integrations.
+ShipAPI's client contract is the compiled operation graph—not Hono's chained route type. One operation declaration drives direct execution, Hono routing, a deterministic client manifest, OpenAPI, and the default Fetch client.
 
 ## Declare the contract once
 
@@ -168,7 +166,6 @@ Configure that named, browser-safe codec on the client. Server validation remain
 - `@sixthsummit/ship-contract/project` projects the deterministic manifest and uses Node hashing.
 - `@sixthsummit/ship-contract/openapi` projects OpenAPI at build time.
 - `@sixthsummit/ship-contract/schema` supplies server-side schema metadata and Zod projection.
-- `@sixthsummit/ship-api/client` remains the legacy Hono `hc()` compatibility entry.
 
 Do not import projector subpaths into browser code. The edge and packed-consumer gates enforce this boundary.
 

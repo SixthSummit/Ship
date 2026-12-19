@@ -17,7 +17,6 @@ import {
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const packageDirectory = resolve(sourceDirectory, "..");
 const cliPath = resolve(packageDirectory, "src/bin.js");
-const legacyCliPath = resolve(packageDirectory, "../core/cli/ship-api.js");
 const fixtureDirectory = resolve(sourceDirectory, "__fixtures__/graph");
 const fixtureApp = resolve(fixtureDirectory, "ship.config.ts");
 const invalidFixtureApp = resolve(fixtureDirectory, "invalid.config.ts");
@@ -304,18 +303,6 @@ describe("Ship application graph CLI", () => {
     ]);
     expect(error).toMatchObject({ name: "GraphCliError", exitCode: 2 });
     expect(Object.isFrozen(error.diagnostics)).toBe(true);
-  });
-
-  it("keeps graph commands available through the legacy monolith CLI", () => {
-    const result = spawnSync(
-      process.execPath,
-      [legacyCliPath, "check", "--app", fixtureApp, "--format", "json"],
-      { cwd: packageDirectory, encoding: "utf8" },
-    );
-
-    expect(result.stderr).toBe("");
-    expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({ command: "check", ok: true });
   });
 });
 

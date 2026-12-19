@@ -42,9 +42,6 @@ and common policy preparation.
 Third-party REST uses Angular `HttpClient` or the generic root `ApiClient`/`createResource`
 surface. It does not receive ShipAPI credentials, codecs, or retries accidentally.
 
-Pinned v4 sites may use `/hono-v4`; the app owns the route-tree mapping and migrates each
-behavior to a stable operation ID. The target interface is not weakened to resemble Hono.
-
 ## Auth and SSR
 
 Frontend `AuthAdapter` state remains signal-based. Transport credentials are separate

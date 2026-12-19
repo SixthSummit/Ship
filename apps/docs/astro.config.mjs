@@ -58,17 +58,7 @@ export default defineConfig({
             { label: "Credential auth", slug: "features/auth-credentials" },
             { label: "Rich text fields", slug: "features/rich-text" },
             { label: "Schema safety", slug: "features/schema-safety" },
-          ],
-        },
-        {
-          label: "Compatibility Concepts",
-          items: [
-            { label: "App lifecycle & bootstrap", slug: "concepts/lifecycle" },
-            { label: "Services & DrizzleEntityService", slug: "concepts/services" },
-            { label: "Authentication", slug: "concepts/authentication" },
-            { label: "Permissions & RBAC", slug: "concepts/permissions" },
-            { label: "Errors", slug: "concepts/errors" },
-            { label: "Database & migrations", slug: "concepts/database" },
+            { label: "Observability", slug: "features/observability" },
           ],
         },
         {
@@ -79,35 +69,8 @@ export default defineConfig({
           ],
         },
         {
-          label: "Compatibility Features",
-          items: [
-            { label: "Background jobs", slug: "features/jobs" },
-            { label: "Observability", slug: "features/observability" },
-            { label: "Caching", slug: "features/cache" },
-            { label: "Rate limiting", slug: "features/rate-limit" },
-            { label: "Idempotency", slug: "features/idempotency" },
-            { label: "Webhooks", slug: "features/webhooks" },
-            { label: "File uploads", slug: "features/uploads" },
-            { label: "Health checks", slug: "features/health-checks" },
-            { label: "JWT sessions", slug: "features/sessions" },
-            { label: "Streaming", slug: "features/streaming" },
-            { label: "WebSockets", slug: "features/websockets" },
-            { label: "LLM helpers", slug: "features/llm-helpers" },
-          ],
-        },
-        {
-          label: "Tooling and Compatibility",
-          items: [
-            { label: "CLI reference", slug: "tooling/cli" },
-            { label: "Code generators", slug: "tooling/generators" },
-            { label: "Claude Code plugin", slug: "tooling/claude-plugin" },
-            { label: "MCP server", slug: "tooling/mcp-server" },
-            { label: "Sherpa QA briefs", slug: "tooling/sherpa-qa-briefs" },
-          ],
-        },
-        {
-          label: "Migration",
-          items: [{ label: "v3 → v4 walkthrough", slug: "migration-v3-to-v4" }],
+          label: "Tooling",
+          items: [{ label: "CLI reference", slug: "tooling/cli" }],
         },
         {
           label: "Reference",

@@ -64,7 +64,7 @@ and typed injectors. Register ShipAPI's structural client through ShipAngular's 
 adapter in `app.config.ts`:
 
 ```ts
-import { createHttpOperationClient } from '@sixthsummit/ship-api/contract';
+import { createHttpOperationClient } from '@sixthsummit/ship-contract';
 import { clientContract, type AppContract } from '@acme/ship-contract';
 import {
   createOperationRequestPolicy,
@@ -248,10 +248,6 @@ headers or leak credentials to provider origins.
 
 Third-party REST remains on the root `ApiClient`/`createResource` surface and Angular
 interceptors. It must not inherit ShipAPI credentials or generated serialization.
-
-Pinned Hono v4 applications use `/hono-v4` temporarily. The application-owned mapping is
-the only place that knows route-tree properties. See
-[`HONO_V4_COMPATIBILITY.md`](HONO_V4_COMPATIBILITY.md).
 
 ## Verification
 

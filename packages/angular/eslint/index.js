@@ -1,7 +1,7 @@
 // ShipAngular ESLint plugin — custom rules enforcing 4.0 framework conventions.
 //
 // Usage in eslint.config.js:
-//   import shipAngular from './packages/core/eslint/index.js';
+//   import shipAngular from './packages/angular/eslint/index.js';
 //   export default [
 //     {
 //       files: ['**/*.ts'],

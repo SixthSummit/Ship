@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 
 const repoRoot = resolve(import.meta.dirname, "..");
-const [packagePath, configPath] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const configPath = args.at(-1);
+const packagePaths = args.slice(0, -1);
 const auditTimeoutMs = Number.parseInt(process.env.SHIP_API_AUDIT_TIMEOUT_MS ?? "120000", 10);
 
-if (!packagePath || !configPath) {
-  console.error("usage: audit-package <workspace-path> <audit-ci-config>");
+if (packagePaths.length === 0 || !configPath) {
+  console.error("usage: audit-package <workspace-path>... <audit-ci-config>");
   process.exit(2);
 }
 
@@ -107,20 +109,36 @@ function runWithTimeout(command, args, cwd, timeoutMs) {
   });
 }
 
-const packageFile = resolve(resolveInsideRepo(packagePath), "package.json");
 const auditConfig = resolveInsideRepo(configPath);
 const rootManifest = JSON.parse(await readFile(resolve(repoRoot, "package.json"), "utf8"));
-const sourceManifest = JSON.parse(await readFile(packageFile, "utf8"));
+const sourceManifests = await Promise.all(
+  packagePaths.map(async (packagePath) =>
+    JSON.parse(await readFile(resolve(resolveInsideRepo(packagePath), "package.json"), "utf8")),
+  ),
+);
 const auditDirectory = await mkdtemp(resolve(tmpdir(), "ship-api-package-audit-"));
 const workspaceManifests = await readWorkspaceManifests();
-const workspaceClosure = resolveWorkspaceClosure(sourceManifest, workspaceManifests);
+const closureMap = new Map();
+for (const sourceManifest of sourceManifests) {
+  for (const manifest of resolveWorkspaceClosure(sourceManifest, workspaceManifests)) {
+    closureMap.set(manifest.name, manifest);
+  }
+}
+const workspaceClosure = [...closureMap.values()].sort((left, right) =>
+  left.name.localeCompare(right.name),
+);
 
 const auditManifest = {
-  name: `ship-api-audit-${basename(resolve(repoRoot, packagePath))}`,
+  name:
+    packagePaths.length === 1
+      ? `ship-api-audit-${basename(resolve(repoRoot, packagePaths[0]))}`
+      : "ship-api-audit-runtime",
   version: "0.0.0",
   private: true,
   packageManager: rootManifest.packageManager,
-  dependencies: { [sourceManifest.name]: "workspace:*" },
+  dependencies: Object.fromEntries(
+    sourceManifests.map((manifest) => [manifest.name, "workspace:*"]),
+  ),
   pnpm: {
     overrides: rootManifest.pnpm?.overrides ?? {},
   },

@@ -125,13 +125,13 @@ function logFollowUp(withSsr: boolean): Rule {
       lines.push(
         '  2. Create src/main.server.ts, src/server.ts, src/app/app.config.server.ts,',
         '     and src/app/app.routes.server.ts. See',
-        '     https://github.com/SixthSummit/Ship/tree/dev/packages/core/templates/default',
+        '     https://github.com/SixthSummit/Ship/tree/dev/packages/angular/templates/default',
         '     for reference.'
       );
     }
     lines.push(
       '  3. Generate app-owned features with ng generate @SixthSummit/Ship:module <name>.',
-      '  4. Read AGENTS.md / packages/core/CLAUDE.md for conventions.'
+      '  4. Read angular/AGENTS.md / packages/angular/CLAUDE.md for conventions.'
     );
     context.logger.info(lines.join('\n'));
     return tree;

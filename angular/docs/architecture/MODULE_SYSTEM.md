@@ -84,9 +84,8 @@ A feature belongs in the published framework only when all of these are true:
 - upgrades do not overwrite application-owned files.
 
 Operation-specific behavior currently meets that bar in `/operations`, `/auth`,
-`/forms`, `/upload`, `/download`, `/stream`, and `/socket`. The temporary
-`/hono-v4` adapter is isolated for migration. Generic REST helpers remain at the
-package root for third-party APIs.
+`/forms`, `/upload`, `/download`, `/stream`, and `/socket`. Generic REST helpers
+remain at the package root for third-party APIs.
 
 ## Adding reusable framework code
 

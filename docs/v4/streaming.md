@@ -146,7 +146,3 @@ interface OperationStreamHandle<TFrame, TTerminal> {
 - A connection that ends without `terminal`/`error`, a network failure, a non-stream body, or a malformed final event sets `error.code = "STREAM_INTERRUPTED"` with `status: 0`.
 - `frames` and `terminal` reject only for client-side misuse (`OperationClientError`: invalid input, missing codec, invalid contract); they never reject for server or transport outcomes.
 - Unknown event names are ignored for forward compatibility; `id` values are not resumed (no `Last-Event-ID`).
-
-### Compatibility
-
-The compatibility `streamSSE`/`streamLLM` helpers in `@sixthsummit/ship-api` are unchanged. A compatibility route that writes this layout through `streamSSE` produces byte-identical output to the kernel mode (locked by `packages/core/src/test/parity/stream.parity.test.ts`). `libraries/ai` exports `streamLLM(stream, events)` to pipe an `LLMProvider.streamComplete()` iterator through a streaming operation's `emit`.
