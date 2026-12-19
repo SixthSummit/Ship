@@ -11,7 +11,7 @@
 # Run:     docker run --rm -p 8080:8080 -e PORT=8080 {{PROJECT_NAME}}
 # Deploy:  gcloud run deploy {{PROJECT_NAME}} --source .
 
-ARG NODE_VERSION=22
+ARG NODE_VERSION=22.24.0
 
 # ---------- deps ----------
 FROM node:${NODE_VERSION}-bookworm-slim AS deps
@@ -33,7 +33,8 @@ COPY . .
 RUN corepack enable && pnpm build:ssr
 
 # ---------- runtime ----------
-FROM gcr.io/distroless/nodejs${NODE_VERSION}-debian12:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=8080
@@ -47,4 +48,5 @@ USER nonroot:nonroot
 
 # `serve:ssr` is wired to dist/<project>/server/server.mjs by the template's
 # package.json. The CLI rewrites {{PROJECT_NAME}} at scaffold time.
+ENTRYPOINT ["/usr/local/bin/node"]
 CMD ["dist/{{PROJECT_NAME}}/server/server.mjs"]

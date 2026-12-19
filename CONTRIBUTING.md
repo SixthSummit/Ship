@@ -26,8 +26,7 @@ Read [`AGENTS.md`](AGENTS.md) before touching code — it's the entry-point doc 
 
 ## Development workflow
 
-The repository requires Node.js 22.23.4, 24.22.1, or 26.12.1 or newer (the October 2026 Node.js security releases). This matches the minimum runtime required by the
-locked test and documentation toolchain; older Node 22 patches are rejected before installation.
+Use Node.js 24.24.0 for local development. The workspace also accepts patched releases on the Node 22 line starting at 22.24.0, and Node 26.15.1 or newer.
 
 ```sh
 # 1. Fork + clone

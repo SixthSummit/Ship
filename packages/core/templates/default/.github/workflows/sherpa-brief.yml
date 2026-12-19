@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '24.24.0'
   STACK_LABEL: 'ShipAPI (backend)'
 
 jobs:

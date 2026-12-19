@@ -72,7 +72,7 @@
     "@sixthsummit/ship-hono": "workspace:^"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '24.x'
+  NODE_VERSION: '^24.24.0'
 
 jobs:
   # Check for outdated dependencies
