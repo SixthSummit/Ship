@@ -1,6 +1,7 @@
 import type { OperationTransactionIsolation, TransientTransactionFailure } from "./operation.js";
 
 const DEPENDENCY_ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/;
+const EXTENSION_ROLE_PATTERN = /^[a-z][a-z0-9-]*$/u;
 
 declare const dependencyValue: unique symbol;
 
@@ -13,7 +14,8 @@ export type DependencyScope =
   | "cache"
   | "job"
   | "attachment"
-  | "rich-text";
+  | "rich-text"
+  | "extension";
 export type OutboxDependencyRole = "writer" | "backend";
 export type JobDependencyRole = "backend" | "enqueue" | "lock";
 
@@ -85,6 +87,26 @@ export interface EffectDependencyToken<TValue = unknown> extends DependencyToken
   readonly delivery: "immediate";
 }
 
+export interface ExtensionDependencyToken<
+  TProviderValue = unknown,
+  TResolvedValue = TProviderValue,
+  TMeta = unknown,
+> extends DependencyToken<TProviderValue, TResolvedValue> {
+  readonly scope: "extension";
+  readonly extensionId: string;
+  readonly extensionRole?: string;
+  readonly providerId?: string;
+  readonly meta?: TMeta;
+}
+
+export interface ExtensionDependencyOptions<TMeta = undefined> {
+  readonly id: string;
+  readonly extensionId: string;
+  readonly role?: string;
+  readonly providerId?: string;
+  readonly meta?: TMeta;
+}
+
 export function dependency<TValue>(id: string): DependencyToken<TValue> {
   assertDependencyId(id);
 
@@ -122,6 +144,54 @@ export function effectDependency<TValue>(
   }) as EffectDependencyToken<TValue>;
 }
 
+/**
+ * A dependency token owned by a registered kernel extension. Optional
+ * `providerId` redirects graph reachability, cycle, and captive-lifetime
+ * checks to a shared backing provider.
+ */
+export function extensionDependency<
+  TProviderValue,
+  TResolvedValue = TProviderValue,
+  TMeta = undefined,
+>(
+  options: ExtensionDependencyOptions<TMeta>,
+): ExtensionDependencyToken<TProviderValue, TResolvedValue, TMeta> {
+  if (typeof options !== "object" || options === null) {
+    throw new TypeError("extension dependency options must be an object");
+  }
+  assertDependencyId(options.id);
+  if (typeof options.extensionId !== "string" || !DEPENDENCY_ID_PATTERN.test(options.extensionId)) {
+    throw new TypeError(
+      `extension id must be a lowercase dot-separated identifier; received ${JSON.stringify(options.extensionId)}`,
+    );
+  }
+  if (
+    options.role !== undefined &&
+    (typeof options.role !== "string" || !EXTENSION_ROLE_PATTERN.test(options.role))
+  ) {
+    throw new TypeError(
+      `extension dependency role must be a lowercase hyphenated identifier; received ${JSON.stringify(options.role)}`,
+    );
+  }
+  if (
+    options.providerId !== undefined &&
+    (typeof options.providerId !== "string" || !DEPENDENCY_ID_PATTERN.test(options.providerId))
+  ) {
+    throw new TypeError(
+      `extension dependency providerId must be a lowercase dot-separated identifier; received ${JSON.stringify(options.providerId)}`,
+    );
+  }
+  return Object.freeze({
+    kind: "ship.dependency" as const,
+    id: options.id,
+    scope: "extension" as const,
+    extensionId: options.extensionId,
+    ...(options.role !== undefined ? { extensionRole: options.role } : {}),
+    ...(options.providerId !== undefined ? { providerId: options.providerId } : {}),
+    ...(options.meta !== undefined ? { meta: options.meta } : {}),
+  }) as ExtensionDependencyToken<TProviderValue, TResolvedValue, TMeta>;
+}
+
 export function isDependencyToken(value: unknown): value is DependencyToken {
   if (
     typeof value !== "object" ||
@@ -144,14 +214,40 @@ export function isDependencyToken(value: unknown): value is DependencyToken {
     scope !== "cache" &&
     scope !== "job" &&
     scope !== "attachment" &&
-    scope !== "rich-text"
+    scope !== "rich-text" &&
+    scope !== "extension"
   ) {
     return false;
   }
   if (scope === "effect" ? delivery !== "immediate" : delivery !== undefined) return false;
   if (scope === "outbox") return role === "writer" || role === "backend";
   if (scope === "job") return role === "backend" || role === "enqueue" || role === "lock";
+  if (scope === "extension") {
+    const extensionId = Reflect.get(value, "extensionId");
+    const extensionRole = Reflect.get(value, "extensionRole");
+    const providerId = Reflect.get(value, "providerId");
+    return (
+      role === undefined &&
+      typeof extensionId === "string" &&
+      DEPENDENCY_ID_PATTERN.test(extensionId) &&
+      (extensionRole === undefined ||
+        (typeof extensionRole === "string" && EXTENSION_ROLE_PATTERN.test(extensionRole))) &&
+      (providerId === undefined ||
+        (typeof providerId === "string" && DEPENDENCY_ID_PATTERN.test(providerId)))
+    );
+  }
   return role === undefined;
+}
+
+export function isExtensionDependencyToken(
+  value: unknown,
+  extensionId?: string,
+): value is ExtensionDependencyToken {
+  return (
+    isDependencyToken(value) &&
+    value.scope === "extension" &&
+    (extensionId === undefined || Reflect.get(value, "extensionId") === extensionId)
+  );
 }
 
 export function isEffectDependencyToken(

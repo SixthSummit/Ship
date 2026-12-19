@@ -912,7 +912,8 @@ function assertContract(contract: ClientContract): void {
     !Array.isArray(contract.operations) ||
     (contract.channels !== undefined && !isRecord(contract.channels)) ||
     (contract.attachments !== undefined && !isRecord(contract.attachments)) ||
-    (contract.richText !== undefined && !isRecord(contract.richText))
+    (contract.richText !== undefined && !isRecord(contract.richText)) ||
+    (contract.extensions !== undefined && !isRecord(contract.extensions))
   ) {
     throw invalidContract("client contract must be a Ship client contract with schemaVersion 1");
   }
@@ -931,7 +932,8 @@ function assertContract(contract: ClientContract): void {
       !isContractTransaction(operation.transaction) ||
       (operation.publishes !== undefined && !Array.isArray(operation.publishes)) ||
       (operation.attachments !== undefined && !Array.isArray(operation.attachments)) ||
-      (operation.richText !== undefined && !Array.isArray(operation.richText))
+      (operation.richText !== undefined && !Array.isArray(operation.richText)) ||
+      (operation.extensions !== undefined && !isRecord(operation.extensions))
     ) {
       throw invalidContract("client contract contains an invalid or duplicate operation");
     }

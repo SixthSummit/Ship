@@ -80,6 +80,9 @@ export function projectOpenApi<
     ...(options.serverUrls?.length ? { servers: options.serverUrls.map((url) => ({ url })) } : {}),
     paths,
     "x-ship-app-id": contract.appId,
+    ...(contract.extensions
+      ? { "x-ship-extensions": contract.extensions as unknown as JsonValue }
+      : {}),
     ...(unbound.length > 0 ? { "x-ship-unbound-operations": unbound.sort() } : {}),
   }) as OpenApiDocument;
 }
@@ -200,6 +203,9 @@ function projectHttpOperation(
       : {}),
     ...(operation.cache ? { "x-ship-cache": operation.cache as unknown as JsonValue } : {}),
     ...(operation.invalidates ? { "x-ship-invalidates": [...operation.invalidates] } : {}),
+    ...(operation.extensions
+      ? { "x-ship-extensions": operation.extensions as unknown as JsonValue }
+      : {}),
   });
 }
 

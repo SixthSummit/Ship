@@ -2,6 +2,8 @@ import type { AnyAttachment } from "./attachment.js";
 import { isAttachment } from "./attachment.js";
 import type { DependencyToken } from "./dependency.js";
 import { isDependencyToken } from "./dependency.js";
+import type { ExtensionDeclarations } from "./extension.js";
+import { freezeExtensionDeclarations, isExtensionDeclarations } from "./extension.js";
 import type { AnyMailer } from "./mail.js";
 import { isMailer } from "./mail.js";
 import type { AnyOperation } from "./operation.js";
@@ -22,6 +24,7 @@ export interface ModuleDefinition<
   TExports extends readonly DependencyToken[],
   TChannels extends readonly AnyChannel[] = readonly AnyChannel[],
   TAttachments extends readonly AnyAttachment[] = readonly AnyAttachment[],
+  TExtensions extends ExtensionDeclarations = ExtensionDeclarations,
 > {
   readonly id: TId;
   readonly operations: TOperations;
@@ -36,6 +39,8 @@ export interface ModuleDefinition<
   readonly mailers?: readonly AnyMailer[];
   /** Rich text fields owned by this module; operations bind only declared fields. */
   readonly richText?: readonly AnyRichText[];
+  /** Declarations owned by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: TExtensions;
 }
 
 export interface ShipModule<
@@ -46,6 +51,7 @@ export interface ShipModule<
   TExports extends readonly DependencyToken[],
   TChannels extends readonly AnyChannel[] = readonly AnyChannel[],
   TAttachments extends readonly AnyAttachment[] = readonly AnyAttachment[],
+  TExtensions extends ExtensionDeclarations = ExtensionDeclarations,
 > extends ModuleDefinition<
     TId,
     TOperations,
@@ -53,7 +59,8 @@ export interface ShipModule<
     TImports,
     TExports,
     TChannels,
-    TAttachments
+    TAttachments,
+    TExtensions
   > {
   readonly kind: "ship.module";
   /** Typed per module so the client contract can enumerate channel ids and payloads. */
@@ -62,6 +69,7 @@ export interface ShipModule<
   readonly attachments: TAttachments;
   readonly mailers: readonly AnyMailer[];
   readonly richText: readonly AnyRichText[];
+  readonly extensions: TExtensions;
 }
 
 export interface AnyModule {
@@ -77,6 +85,8 @@ export interface AnyModule {
   readonly mailers?: readonly AnyMailer[];
   /** Optional for the same reason as `mailers`. */
   readonly richText?: readonly AnyRichText[];
+  /** Optional for the same reason as `mailers`. */
+  readonly extensions?: ExtensionDeclarations;
 }
 
 export type ModuleDiagnosticCode =
@@ -96,7 +106,8 @@ export type ModuleDiagnosticCode =
   | "SHIP_MODULE_MAILER_INVALID"
   | "SHIP_MODULE_MAILER_DUPLICATE"
   | "SHIP_MODULE_RICH_TEXT_INVALID"
-  | "SHIP_MODULE_RICH_TEXT_DUPLICATE";
+  | "SHIP_MODULE_RICH_TEXT_DUPLICATE"
+  | "SHIP_MODULE_EXTENSION_INVALID";
 
 export class InvalidModuleDefinitionError extends Error {
   readonly code: ModuleDiagnosticCode;
@@ -127,6 +138,7 @@ export function defineModule<
   const TImports extends readonly string[],
   const TExports extends readonly DependencyToken[],
   const TAttachments extends readonly AnyAttachment[] = readonly [],
+  const TExtensions extends ExtensionDeclarations = Readonly<Record<never, never>>,
 >(
   definition: ModuleDefinition<
     TId,
@@ -135,11 +147,21 @@ export function defineModule<
     TImports,
     TExports,
     readonly [],
-    TAttachments
+    TAttachments,
+    TExtensions
   > & {
     readonly channels?: undefined;
   },
-): ShipModule<TId, TOperations, TProviders, TImports, TExports, readonly [], TAttachments>;
+): ShipModule<
+  TId,
+  TOperations,
+  TProviders,
+  TImports,
+  TExports,
+  readonly [],
+  TAttachments,
+  TExtensions
+>;
 export function defineModule<
   const TId extends string,
   const TOperations extends readonly AnyOperation[],
@@ -148,6 +170,7 @@ export function defineModule<
   const TExports extends readonly DependencyToken[],
   const TChannels extends readonly AnyChannel[],
   const TAttachments extends readonly AnyAttachment[] = readonly [],
+  const TExtensions extends ExtensionDeclarations = Readonly<Record<never, never>>,
 >(
   definition: ModuleDefinition<
     TId,
@@ -156,11 +179,21 @@ export function defineModule<
     TImports,
     TExports,
     TChannels,
-    TAttachments
+    TAttachments,
+    TExtensions
   > & {
     readonly channels: TChannels;
   },
-): ShipModule<TId, TOperations, TProviders, TImports, TExports, TChannels, TAttachments>;
+): ShipModule<
+  TId,
+  TOperations,
+  TProviders,
+  TImports,
+  TExports,
+  TChannels,
+  TAttachments,
+  TExtensions
+>;
 export function defineModule<
   const TId extends string,
   const TOperations extends readonly AnyOperation[],
@@ -169,6 +202,7 @@ export function defineModule<
   const TExports extends readonly DependencyToken[],
   const TChannels extends readonly AnyChannel[] = readonly [],
   const TAttachments extends readonly AnyAttachment[] = readonly [],
+  const TExtensions extends ExtensionDeclarations = Readonly<Record<never, never>>,
 >(
   definition: ModuleDefinition<
     TId,
@@ -177,9 +211,19 @@ export function defineModule<
     TImports,
     TExports,
     TChannels,
-    TAttachments
+    TAttachments,
+    TExtensions
   >,
-): ShipModule<TId, TOperations, TProviders, TImports, TExports, TChannels, TAttachments> {
+): ShipModule<
+  TId,
+  TOperations,
+  TProviders,
+  TImports,
+  TExports,
+  TChannels,
+  TAttachments,
+  TExtensions
+> {
   assertModuleDefinition(definition);
 
   return Object.freeze({
@@ -193,6 +237,7 @@ export function defineModule<
     attachments: Object.freeze([...(definition.attachments ?? [])]) as unknown as TAttachments,
     mailers: Object.freeze([...(definition.mailers ?? [])]),
     richText: Object.freeze([...(definition.richText ?? [])]),
+    extensions: freezeExtensionDeclarations(definition.extensions ?? {}) as unknown as TExtensions,
   });
 }
 
@@ -353,6 +398,16 @@ function assertModuleDefinition(
     moduleId,
     "richText",
   );
+
+  const extensions = Reflect.get(definition, "extensions");
+  if (extensions !== undefined && !isExtensionDeclarations(extensions)) {
+    fail(
+      "SHIP_MODULE_EXTENSION_INVALID",
+      "extensions must be a plain object keyed by lowercase dot-separated extension ids",
+      moduleId,
+      "extensions",
+    );
+  }
 }
 
 function assertArray<TValue>(
