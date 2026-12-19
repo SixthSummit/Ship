@@ -1,4 +1,4 @@
-import { contractSchema } from "@sixthsummit/ship-contract/schema";
+import { isoDateTimeString } from "@sixthsummit/ship-contract/schema";
 import {
   defineApp,
   defineModule,
@@ -15,45 +15,14 @@ import { z } from "zod";
 import type { NotesCapabilities } from "./repository.js";
 import type { Note } from "./schema.js";
 
-const noteSchema = contractSchema(
-  z.object({
-    id: z.string().uuid(),
-    title: z.string(),
-    createdAt: z.coerce.date().transform((value) => value.toISOString()),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["id", "title", "createdAt"],
-      properties: {
-        id: { type: "string", format: "uuid" },
-        title: { type: "string" },
-        createdAt: { type: "string", format: "date-time" },
-      },
-    },
-  },
-);
-const noteParamsSchema = contractSchema(z.object({ id: z.string().uuid() }), {
-  jsonSchema: {
-    type: "object",
-    required: ["id"],
-    properties: { id: { type: "string", format: "uuid" } },
-  },
+const noteSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  createdAt: isoDateTimeString(),
 });
-const createNoteSchema = contractSchema(z.object({ title: z.string().trim().min(1).max(120) }), {
-  jsonSchema: {
-    type: "object",
-    required: ["title"],
-    properties: { title: { type: "string", minLength: 1, maxLength: 120 } },
-  },
-});
-const missingDetailsSchema = contractSchema(z.object({ id: z.string().uuid() }), {
-  jsonSchema: {
-    type: "object",
-    required: ["id"],
-    properties: { id: { type: "string", format: "uuid" } },
-  },
-});
+const noteParamsSchema = z.object({ id: z.string().uuid() });
+const createNoteSchema = z.object({ title: z.string().trim().min(1).max(120) });
+const missingDetailsSchema = z.object({ id: z.string().uuid() });
 const noteNotFound = operationError({
   code: "NOTE_NOT_FOUND",
   status: 404,

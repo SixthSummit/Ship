@@ -1,4 +1,3 @@
-import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
   defineOperation,
   type OperationContext,
@@ -77,19 +76,10 @@ export const documentBody = defineRichText({
   links: { rel: "noopener noreferrer" },
 });
 
-const documentParamsSchema = contractSchema(
-  z.object({ tenantId: z.string().trim().min(1), documentId: z.string().uuid() }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["tenantId", "documentId"],
-      properties: {
-        tenantId: { type: "string", minLength: 1 },
-        documentId: { type: "string", format: "uuid" },
-      },
-    },
-  },
-);
+const documentParamsSchema = z.object({
+  tenantId: z.string().trim().min(1),
+  documentId: z.string().uuid(),
+});
 /**
  * The body goes through the field's full allowlist at the input boundary, so
  * a refused document is a `VALIDATION_ERROR` with path-addressed issues
@@ -99,61 +89,23 @@ const saveBodySchema = objectSchema({
   title: stringSchema({ minLength: 1 }),
   document: richTextDocumentSchema(documentBody),
 });
-const documentSchema = contractSchema(
-  z.object({
-    documentId: z.string().uuid(),
-    title: z.string(),
-    html: z.string(),
-    text: z.string(),
-    attachments: z.array(z.string()),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["documentId", "title", "html", "text", "attachments"],
-      properties: {
-        documentId: { type: "string", format: "uuid" },
-        title: { type: "string" },
-        html: { type: "string" },
-        text: { type: "string" },
-        attachments: { type: "array", items: { type: "string" } },
-      },
-    },
-  },
-);
-const savedSchema = contractSchema(
-  z.object({
-    documentId: z.string().uuid(),
-    text: z.string(),
-    attached: z.array(z.string()),
-    detached: z.array(z.string()),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["documentId", "text", "attached", "detached"],
-      properties: {
-        documentId: { type: "string", format: "uuid" },
-        text: { type: "string" },
-        attached: { type: "array", items: { type: "string" } },
-        detached: { type: "array", items: { type: "string" } },
-      },
-    },
-  },
-);
-const deletedSchema = contractSchema(
-  z.object({ deleted: z.boolean(), purging: z.array(z.string()) }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["deleted", "purging"],
-      properties: {
-        deleted: { type: "boolean" },
-        purging: { type: "array", items: { type: "string" } },
-      },
-    },
-  },
-);
+const documentSchema = z.object({
+  documentId: z.string().uuid(),
+  title: z.string(),
+  html: z.string(),
+  text: z.string(),
+  attachments: z.array(z.string()),
+});
+const savedSchema = z.object({
+  documentId: z.string().uuid(),
+  text: z.string(),
+  attached: z.array(z.string()),
+  detached: z.array(z.string()),
+});
+const deletedSchema = z.object({
+  deleted: z.boolean(),
+  purging: z.array(z.string()),
+});
 
 export const documentInvalid = operationError({
   code: "DOCUMENT_INVALID",

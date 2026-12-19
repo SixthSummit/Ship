@@ -94,9 +94,17 @@ export interface ContractSchemaOptions {
 }
 
 /**
- * Adds a client-safe JSON Schema projection to a Standard Schema.
+ * Escape hatch that attaches a client-safe JSON Schema projection to a
+ * Standard Schema.
  *
- * Use this for non-Zod vendors or values that need an explicit wire codec.
+ * Plain Zod 4 schemas project natively via `z.toJSONSchema()` and should not be
+ * wrapped here. For individual transformed or `Date` fields inside a Zod
+ * object, prefer `isoDateTimeString()`, `isoDateTimeCodec()`,
+ * `isoDateString()`, or `wireSchema()` so you do not duplicate the parent
+ * object's JSON Schema. Reserve `contractSchema()` for non-Zod Standard Schema
+ * vendors or top-level binary, opaque, or named-codec values (for example
+ * `Uint8Array`, `FormData`, or `codec: "date.iso"`).
+ *
  * The runtime validator remains authoritative; this metadata is consumed only
  * by contract/OpenAPI projection and the generated HTTP client.
  */
@@ -133,6 +141,130 @@ export function contractSchema<TSchema extends RuntimeSchema>(
       ...(options.codec ? { codec: options.codec } : {}),
     }),
   }) as ContractSchema<InferSchemaInput<TSchema>, InferSchemaOutput<TSchema>>;
+}
+
+interface MutableZodInternals {
+  readonly def: unknown;
+  processJSONSchema?: (ctx: unknown, json: Record<string, unknown>, params: unknown) => void;
+}
+
+interface CloneableZodSchema {
+  readonly _zod: MutableZodInternals;
+  clone?: (newDef?: unknown, params?: { readonly parent: boolean }) => CloneableZodSchema;
+}
+
+/**
+ * Attaches a JSON Schema projection to a Zod 4 schema while keeping it a real,
+ * composable `z.ZodType`.
+ *
+ * Use this for an individual transformed or `Date` field inside `z.object(...)`
+ * so one field never forces wrapping the parent object in `contractSchema()`.
+ * The returned schema is cloned detached from the caller's instance, so
+ * annotating it never mutates or aliases sibling references to `schema`.
+ */
+export function wireSchema<TSchema extends z.ZodType>(
+  schema: TSchema,
+  jsonSchema: JsonSchema,
+): TSchema {
+  if (
+    !isRuntimeSchema(schema) ||
+    schema["~standard"].vendor !== "zod" ||
+    typeof (schema as unknown as { readonly _zod?: { readonly def?: unknown } })._zod?.def !==
+      "object"
+  ) {
+    throw new ContractProjectionError(
+      "SHIP_CONTRACT_SCHEMA_INVALID",
+      "wireSchema requires a Zod 4 schema and a JSON Schema object",
+    );
+  }
+  let normalized: JsonSchema;
+  try {
+    normalized = cloneJsonSchema(jsonSchema);
+  } catch (cause) {
+    throw new ContractProjectionError(
+      "SHIP_CONTRACT_SCHEMA_INVALID",
+      `contract JSON Schema must contain only finite JSON-safe values: ${safeErrorMessage(cause)}`,
+      { cause },
+    );
+  }
+  const detached = z.core.clone(schema, schema._zod.def, { parent: false });
+  return attachWireJsonSchema(detached, normalized);
+}
+
+/**
+ * Composable Zod 4 ISO-8601 date-time string field.
+ *
+ * Accepts ISO-8601 date-time strings (UTC `Z` or explicit `±HH:MM` offset) or
+ * valid `Date` instances and normalizes them to canonical UTC ISO-8601 strings.
+ * Projects to `{ type: "string", format: "date-time" }` for both `input` and
+ * `output`, including inside `z.object(...)`, `.optional()`, `.nullable()`, and
+ * `z.array(...)`.
+ */
+export function isoDateTimeString() {
+  return wireSchema(
+    z
+      .union([z.iso.datetime({ offset: true }), z.date()])
+      .transform((value) =>
+        value instanceof Date ? value.toISOString() : new Date(value).toISOString(),
+      ),
+    { type: "string", format: "date-time" },
+  );
+}
+
+/**
+ * Composable Zod 4 ISO-8601 date-time wire codec (`string` ↔ `Date`).
+ *
+ * Decodes wire ISO-8601 date-time strings (UTC `Z` or explicit `±HH:MM` offset)
+ * into `Date` instances on input and encodes `Date` instances back to canonical
+ * UTC ISO-8601 strings. Projects to `{ type: "string", format: "date-time" }`
+ * for both `input` and `output`.
+ */
+export function isoDateTimeCodec() {
+  return wireSchema(
+    z.codec(z.iso.datetime({ offset: true }), z.date(), {
+      decode: (value) => new Date(value),
+      encode: (value) => value.toISOString(),
+    }),
+    { type: "string", format: "date-time" },
+  );
+}
+
+/**
+ * Composable Zod 4 ISO-8601 calendar date field (`YYYY-MM-DD`).
+ *
+ * Validates real calendar dates (including leap years) and projects to
+ * `{ type: "string", format: "date" }` for both `input` and `output`.
+ */
+export function isoDateString() {
+  return wireSchema(z.iso.date(), { type: "string", format: "date" });
+}
+
+function attachWireJsonSchema<TSchema>(target: TSchema, jsonSchema: JsonSchema): TSchema {
+  const internal = target as unknown as CloneableZodSchema;
+  internal._zod.processJSONSchema = (_ctx, json) => {
+    Object.assign(json, cloneMutableJson(jsonSchema) as Record<string, unknown>);
+  };
+  const originalClone = internal.clone;
+  if (typeof originalClone === "function") {
+    internal.clone = function cloneWithWireJsonSchema(newDef, params) {
+      const next = originalClone.call(this, newDef, params);
+      if (next && typeof next === "object" && "_zod" in next) {
+        attachWireJsonSchema(next, jsonSchema);
+      }
+      return next;
+    };
+  }
+  return target;
+}
+
+function cloneMutableJson(value: JsonValue): JsonValue {
+  if (Array.isArray(value)) return value.map((item) => cloneMutableJson(item));
+  if (isJsonObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, cloneMutableJson(item)]),
+    );
+  }
+  return value;
 }
 
 export function projectContractSchema(

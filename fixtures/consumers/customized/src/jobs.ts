@@ -1,4 +1,3 @@
-import { contractSchema } from "@sixthsummit/ship-contract/schema";
 import {
   type OperationContextForAccess,
   type OperationErrorDefinition,
@@ -14,25 +13,11 @@ import type { PortfolioCapabilities } from "./repository.js";
 
 const portfolioUnitOfWork = unitOfWorkDependency<PortfolioCapabilities>("database.portfolio");
 
-const deliverInputSchema = contractSchema(
-  z.object({
-    tenantId: z.string().trim().min(1),
-    period: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
-  }),
-  {
-    jsonSchema: {
-      type: "object",
-      required: ["tenantId", "period"],
-      properties: {
-        tenantId: { type: "string", minLength: 1 },
-        period: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
-      },
-    },
-  },
-);
-const digestInputSchema = contractSchema(z.object({}), {
-  jsonSchema: { type: "object", additionalProperties: false, properties: {} },
+const deliverInputSchema = z.object({
+  tenantId: z.string().trim().min(1),
+  period: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
 });
+const digestInputSchema = z.object({});
 
 export interface ReportJobOptions {
   /** Tenants the scheduled digest fans out to; the consumer owns this policy. */

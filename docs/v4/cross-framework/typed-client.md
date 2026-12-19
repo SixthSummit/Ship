@@ -148,16 +148,47 @@ The client preserves unknown additive error fields. Code should switch on durabl
 
 Nested query objects are not guessed. Model them as flat fields, move them into a body where appropriate, or add a future explicit codec contract.
 
-Dates, decimals, big integers, branded wire values, and non-Zod schemas require explicit metadata:
+Plain Zod 4 schemas (`z.object(...)`, `z.string().uuid()`, `z.coerce.number().int().default(...)`, and similar) project natively into manifests and OpenAPI 3.1 via `z.toJSONSchema()` with no wrapper.
+
+For individual date or transformed fields inside a Zod object, compose the field-level helpers from `@sixthsummit/ship-contract/schema` so one field never forces manual JSON Schema for the whole object:
 
 ```ts
+import {
+  isoDateString,
+  isoDateTimeCodec,
+  isoDateTimeString,
+  wireSchema,
+} from "@sixthsummit/ship-contract/schema";
+
+const eventInput = z.object({
+  scheduledAt: isoDateTimeCodec(), // wire ISO-8601 string <-> Date
+  billingDate: isoDateString(), // validated YYYY-MM-DD
+  note: wireSchema(
+    z.string().transform((value) => value.trim()),
+    { type: "string" },
+  ),
+});
+
+const eventOutput = z.object({
+  recordedAt: isoDateTimeString(), // accepts Date or ISO string, emits canonical UTC ISO string
+});
+```
+
+Reserve `contractSchema()` strictly as an escape hatch for non-Zod Standard Schema vendors or top-level binary, opaque, or named-codec values:
+
+```ts
+import { dateIsoCodec } from "@sixthsummit/ship-contract";
+import { contractSchema } from "@sixthsummit/ship-contract/schema";
+
 const date = contractSchema(z.date(), {
   jsonSchema: { type: "string", format: "date-time" },
   codec: "date.iso",
 });
+
+// Pass `{ codecs: { "date.iso": dateIsoCodec } }` to `createHttpOperationClient()`.
 ```
 
-Configure that named, browser-safe codec on the client. Server validation remains authoritative; JSON Schema is the portable projection for clients and OpenAPI.
+Server validation remains authoritative; JSON Schema is the portable projection for clients and OpenAPI.
 
 ## Package boundaries
 
