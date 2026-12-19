@@ -36,7 +36,7 @@
     "format:check": "pnpm run api:format:check && pnpm --filter ship-angular format:check",
     "type-check": "pnpm run api:type-check && pnpm --filter ship-angular type-check",
     "audit": "pnpm run audit:runtime",
-    "audit:runtime": "node scripts/audit-package.mjs packages/kernel packages/cache packages/jobs packages/realtime packages/hono packages/drizzle packages/contract packages/auth-firebase packages/auth-credentials packages/cache-redis packages/jobs-bullmq packages/realtime-socketio packages/webhooks packages/push packages/storage packages/mail packages/console packages/rich-text packages/schema-lint packages/observability-otel packages/cli .audit-ci.runtime.json",
+    "audit:runtime": "node scripts/audit-package.mjs packages/kernel packages/cache packages/jobs packages/realtime packages/hono packages/drizzle packages/contract packages/auth-firebase packages/auth-credentials packages/cache-redis packages/jobs-bullmq packages/realtime-socketio packages/webhooks packages/push packages/storage packages/mail packages/console packages/rich-text packages/schema-lint packages/observability-otel packages/cli packages/mcp-server packages/claude-plugin .audit-ci.runtime.json",
     "audit:docs": "node scripts/audit-package.mjs apps/docs .audit-ci.runtime.json",
     "audit:all": "audit-ci --config .audit-ci.json",
     "audit:fix": "pnpm audit --fix",

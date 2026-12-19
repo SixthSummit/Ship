@@ -24,6 +24,11 @@
       "import": "./lib/graph.js",
       "default": "./lib/graph.js"
     },
+    "./inspect": {
+      "types": "./lib/inspect.d.ts",
+      "import": "./lib/inspect.js",
+      "default": "./lib/inspect.js"
+    },
     "./migration": {
       "types": "./lib/migration.d.ts",
       "import": "./lib/migration.js",

@@ -81,6 +81,12 @@ describe("operation-native scaffold", () => {
     expect(
       await readFile(resolve(temporaryDirectory, "billing-api/.gitmessage"), "utf8"),
     ).toContain("<type>[optional scope]");
+    const skill = await readFile(
+      resolve(temporaryDirectory, "billing-api/.claude/skills/ship-operation-kernel/SKILL.md"),
+      "utf8",
+    );
+    expect(skill).toContain("name: ship-operation-kernel");
+    expect(skill).not.toMatch(/\{\{[A-Z_]+\}\}/u);
     await expect(
       readFile(resolve(temporaryDirectory, "billing-api/package.template.json"), "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
