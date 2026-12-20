@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,6 +90,10 @@ describe("incremental paved-road scaffolding", () => {
     await expect(addModule({ moduleId: "BadName", cwd: projectDirectory })).rejects.toThrow(
       /lower-case kebab-case/,
     );
+    await expect(
+      addModule({ moduleId: "partial-check", access: "permission:bad", cwd: projectDirectory }),
+    ).rejects.toThrow(/invalid permission slug/);
+    await expect(access(resolve(projectDirectory, "src/modules/partial-check"))).rejects.toThrow();
   });
 
   it("infers HTTP methods, path params, reserved-word-safe exports, and wires module.ts", async () => {

@@ -1018,5 +1018,7 @@ describe("createHttpOperationClient", () => {
       code: "SHIP_CLIENT_CODEC_FAILED",
       operationId: "clock.echo",
     });
+
+    expect(() => dateIsoCodec.decode?.("2026-02-30T00:00:00Z")).toThrow(TypeError);
   });
 });

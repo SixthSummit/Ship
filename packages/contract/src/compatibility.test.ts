@@ -1404,4 +1404,60 @@ describe("checkContractCompatibility", () => {
     expect(mediaReport.compatible).toBe(false);
     expect(mediaReport.breaking.map((c) => c.code)).toContain("SHIP_COMPAT_TRANSPORT_CHANGED");
   });
+
+  it("handles integer schemaVersion, single-perm any/all equivalence, and attachment media normalization", () => {
+    expect(() =>
+      checkContractCompatibility({ ...makeContract(), schemaVersion: 1.5 }, makeContract()),
+    ).toThrow(TypeError);
+
+    const anySingle = makeContract({
+      operations: [
+        baseOperation({
+          access: { kind: "permissions", mode: "any", permissions: ["items:read"] },
+        }),
+      ],
+    });
+    const allSingle = makeContract({
+      operations: [
+        baseOperation({
+          access: { kind: "permissions", mode: "all", permissions: ["items:read"] },
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(anySingle, allSingle)).toMatchObject({
+      compatible: true,
+      breaking: [],
+      additive: [],
+    });
+
+    const baseAtt = makeContract({
+      attachments: {
+        "docs.file": {
+          cardinality: "single",
+          visibility: "private",
+          contentTypes: ["Image/PNG; charset=utf-8"],
+          maxBytes: 1024,
+          maxCount: 1,
+          variants: [],
+        },
+      },
+    });
+    const nextAtt = makeContract({
+      attachments: {
+        "docs.file": {
+          cardinality: "single",
+          visibility: "private",
+          contentTypes: ["image/png"],
+          maxBytes: 1024,
+          maxCount: 1,
+          variants: [],
+        },
+      },
+    });
+    expect(checkContractCompatibility(baseAtt, nextAtt)).toMatchObject({
+      compatible: true,
+      breaking: [],
+      additive: [],
+    });
+  });
 });

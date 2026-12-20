@@ -22,7 +22,6 @@ surface shipped with the repository.
 | `/ship:type-check-both` | Type-check the framework and a generated template when present |
 | `/ship:sync-versions`   | Regenerate version mirrors and report drift                    |
 | `/ship:release-beta`    | Walk the Changesets prerelease flow; never publishes silently  |
-| `/ship:sherpa-brief`    | Produce a read-only QA handoff from the frontend diff          |
 
 ## Skills
 
@@ -33,7 +32,7 @@ surface shipped with the repository.
 | `connect-shipapi` | Wire packed contract/client artifacts into Angular DI  |
 | `release-beta`    | Guide a prerelease with explicit confirmation          |
 
-Generated applications receive the app-facing commands, skills, and QA agent from
+Generated applications receive the app-facing commands and skills from
 `../packages/angular/templates/default/.claude/`.
 
 ## Framework work

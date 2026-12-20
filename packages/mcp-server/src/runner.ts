@@ -221,8 +221,13 @@ function resolveWorkerArgs(): readonly string[] {
 }
 
 function appendBounded(current: string, chunk: Buffer): string {
-  if (current.length >= MAX_CAPTURED_STREAM_BYTES) return current;
-  return `${current}${chunk.toString("utf8")}`.slice(0, MAX_CAPTURED_STREAM_BYTES);
+  const currentBytes = Buffer.byteLength(current, "utf8");
+  if (currentBytes >= MAX_CAPTURED_STREAM_BYTES) return current;
+  const remaining = MAX_CAPTURED_STREAM_BYTES - currentBytes;
+  if (chunk.byteLength <= remaining) return `${current}${chunk.toString("utf8")}`;
+  let end = remaining;
+  while (end > 0 && (chunk[end]! & 0xc0) === 0x80) end -= 1;
+  return `${current}${chunk.subarray(0, end).toString("utf8")}`;
 }
 
 function killProcessGroup(pid: number | undefined, signal: NodeJS.Signals): void {

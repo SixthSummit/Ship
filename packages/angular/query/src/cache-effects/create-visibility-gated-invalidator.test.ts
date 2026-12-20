@@ -202,4 +202,21 @@ describe('createVisibilityGatedInvalidator', () => {
     expect(invalidate).toHaveBeenCalledTimes(1);
     invalidator.dispose();
   });
+
+  it('ignores calls where all targets are filtered out without scheduling timers or listeners', async () => {
+    const context = makeContext();
+    const doc = makeFakeDoc('hidden');
+    const timers = makeTimers();
+    const invalidator = createVisibilityGatedInvalidator(context, {
+      document: doc,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+
+    invalidator.schedule([{ kind: 'operation', operationId: '' }]);
+    expect(timers.tasks.size).toBe(0);
+    expect(doc.addEventListener).not.toHaveBeenCalled();
+    await expect(invalidator.flush()).resolves.toBe(false);
+    invalidator.dispose();
+  });
 });

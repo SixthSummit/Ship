@@ -188,6 +188,10 @@ export function wireSchema<TSchema extends z.ZodType>(
     );
   }
   const detached = z.core.clone(schema, schema._zod.def, { parent: false });
+  const existingMeta = z.globalRegistry.get(schema);
+  if (existingMeta !== undefined) {
+    z.globalRegistry.add(detached, { ...existingMeta });
+  }
   return attachWireJsonSchema(detached, normalized);
 }
 

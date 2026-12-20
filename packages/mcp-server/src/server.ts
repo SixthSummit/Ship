@@ -58,7 +58,10 @@ export function parseCliConfig(
   argv: readonly string[] = process.argv.slice(2),
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkspaceConfig {
-  let workspace = env.SHIP_MCP_WORKSPACE ?? process.cwd();
+  let workspace = env.SHIP_MCP_WORKSPACE !== undefined ? env.SHIP_MCP_WORKSPACE : process.cwd();
+  if (workspace.trim().length === 0) {
+    throw new Error("SHIP_MCP_WORKSPACE must be a non-empty directory path");
+  }
   let appPath = env.SHIP_MCP_APP ?? "ship.config.ts";
   let timeoutMs = env.SHIP_MCP_TIMEOUT_MS
     ? parsePositiveInt(env.SHIP_MCP_TIMEOUT_MS, "SHIP_MCP_TIMEOUT_MS")
@@ -84,6 +87,9 @@ export function parseCliConfig(
     switch (flag) {
       case "--workspace": {
         workspace = readValue();
+        if (workspace.trim().length === 0) {
+          throw new Error("--workspace must be a non-empty directory path");
+        }
         break;
       }
       case "--app": {

@@ -33,6 +33,17 @@ export async function addModule(options) {
   if (await pathExists(moduleDirectory)) {
     throw new ScaffoldError(`module already exists: src/modules/${moduleId}`);
   }
+  const operationName = options.empty === true ? undefined : (options.operationName ?? "list");
+  if (operationName !== undefined) {
+    if (typeof operationName !== "string" || !KEBAB_SEGMENT_PATTERN.test(operationName)) {
+      throw new ScaffoldError(
+        "operation id must use <module>.<operation> kebab-case notation (for example: billing.create-invoice)",
+      );
+    }
+    if (options.access !== undefined) {
+      resolveAccess(options.access, moduleId, "get");
+    }
+  }
   const moduleExport = `${toCamelCase(moduleId)}Module`;
   const files = [];
 
@@ -46,7 +57,6 @@ export async function addModule(options) {
     await writeFile(testPath, renderEmptyModuleTest({ moduleId, moduleExport }));
     files.push(testPath);
   } else {
-    const operationName = options.operationName ?? "list";
     const starter = await addOperation({
       operationId: `${moduleId}.${operationName}`,
       cwd,

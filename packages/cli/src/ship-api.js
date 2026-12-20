@@ -224,7 +224,7 @@ export function registerApplicationCommands(program, options = {}) {
       "-c, --candidate <path>",
       "Candidate client contract JSON path (defaults to projecting --app)",
     )
-    .option("-a, --app <path>", "Application module with a named `app` export", "ship.config.ts")
+    .option("-a, --app <path>", "Application module with a named `app` export")
     .option("--format <format>", "Output format: human or json", "human")
     .action(async (commandOptions) => {
       process.exitCode = await runGraphCommand(

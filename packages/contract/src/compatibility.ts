@@ -266,7 +266,7 @@ export function checkContractCompatibility(
 function assertContractShape(contract: unknown, label: string): asserts contract is ClientContract {
   if (
     !isPlainObject(contract) ||
-    typeof contract.schemaVersion !== "number" ||
+    !Number.isInteger(contract.schemaVersion) ||
     typeof contract.appId !== "string" ||
     contract.appId.length === 0 ||
     !Array.isArray(contract.operations)
@@ -651,6 +651,7 @@ function classifyAccessRelation(
       const baseSet = new Set(baseline.permissions);
       const nextSet = new Set(candidate.permissions);
       if (baseline.mode === candidate.mode && setsEqual(baseSet, nextSet)) return "same";
+      if (baseSet.size === 1 && setsEqual(baseSet, nextSet)) return "same";
       if (baseline.mode === "all" && candidate.mode === "all") {
         return isSubset(nextSet, baseSet) ? "relaxed" : "tightened";
       }
@@ -819,8 +820,8 @@ function compareErrors(
   collector: ChangeCollector,
   subject: SubjectContext,
 ): void {
-  const baseByCode = new Map(baseline.map((error) => [error.code, error]));
-  const nextByCode = new Map(candidate.map((error) => [error.code, error]));
+  const baseByCode = new Map((baseline ?? []).map((error) => [error.code, error]));
+  const nextByCode = new Map((candidate ?? []).map((error) => [error.code, error]));
 
   for (const [code, baseError] of baseByCode) {
     const nextError = nextByCode.get(code);
@@ -1188,8 +1189,8 @@ function compareAttachments(
       );
     }
 
-    const baseTypes = new Set(baseAttachment.contentTypes);
-    const nextTypes = new Set(nextAttachment.contentTypes);
+    const baseTypes = new Set(baseAttachment.contentTypes.map(normalizeMediaType));
+    const nextTypes = new Set(nextAttachment.contentTypes.map(normalizeMediaType));
     for (const type of baseTypes) {
       if (!nextTypes.has(type)) {
         collector.record(

@@ -161,8 +161,6 @@ Hard/instructional coupling appears in:
 - `.claude/skills/migrate-rest-to-hono/SKILL.md`
 - `.claude/agents/ship-architect.md`
 - `.claude/agents/module-author.md`
-- `.claude/agents/qa-brief.md`
-- `.claude/commands/sherpa-brief.md`
 - `.claude/plugin.json`
 - `.claude/skills/add-module/SKILL.md`
 - `.claude/skills/release-beta/SKILL.md`

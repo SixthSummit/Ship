@@ -144,5 +144,8 @@ describe("createShipPostgresStack", () => {
 
     await expect(stack.close()).rejects.toThrow("worker stop failed");
     expect(pool.end).toHaveBeenCalledTimes(1);
+    expect(() => stack.onBeforeClose(() => undefined)).toThrow(
+      expect.objectContaining({ code: "SHIP_DRIZZLE_STACK_INVALID" }),
+    );
   });
 });

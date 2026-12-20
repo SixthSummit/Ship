@@ -333,6 +333,13 @@ export function createShipPostgresStack<
   let closing: Promise<void> | undefined;
 
   const onBeforeClose = (hook: () => void | Promise<void>): void => {
+    if (closing) {
+      throw new DrizzleRepositoryError(
+        "SHIP_DRIZZLE_STACK_INVALID",
+        "cannot register onBeforeClose hook after close() has started",
+        { field: "onBeforeClose" },
+      );
+    }
     if (typeof hook !== "function") {
       throw new DrizzleRepositoryError(
         "SHIP_DRIZZLE_STACK_INVALID",

@@ -103,6 +103,11 @@ export function createVisibilityGatedInvalidator(
   return Object.freeze({
     schedule(targets: readonly ShipQueryInvalidationTarget[]): void {
       if (disposed || targets.length === 0) return;
+      const validTargets = targets.filter(
+        target =>
+          (target.kind === 'operation' && target.operationId.length > 0) || target.kind === 'exact'
+      );
+      if (validTargets.length === 0) return;
       const scope = context.scope.capture();
       if (!context.scope.isCurrent(scope)) return;
       if (queuedScope !== undefined && !context.scope.isCurrent(queuedScope)) clearQueue();
@@ -115,10 +120,10 @@ export function createVisibilityGatedInvalidator(
         clearQueue();
       }
       queuedScope = scope;
-      for (const target of targets) {
-        if (target.kind === 'operation' && target.operationId.length > 0) {
+      for (const target of validTargets) {
+        if (target.kind === 'operation') {
           pendingOperations.add(target.operationId);
-        } else if (target.kind === 'exact') {
+        } else {
           pendingExact.set(hashKey(target.key), target);
         }
       }

@@ -18,7 +18,7 @@ export function classifyChanges(paths, full = false) {
       else plan.apiDocs = true;
     } else if (/^(angular\/|packages\/angular\/)/.test(file)) plan.angular = true;
     else if (
-      /^(packages\/(kernel|contract|hono|cli|realtime-socketio)\/|fixtures\/joint-conformance\/|scripts\/build-joint-conformance\.mjs)/.test(
+      /^(packages\/(kernel|contract|hono|cli|realtime|realtime-socketio)\/|fixtures\/joint-conformance\/|scripts\/build-joint-conformance\.mjs)/.test(
         file,
       )
     ) {

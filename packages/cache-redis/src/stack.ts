@@ -159,6 +159,12 @@ export function createShipRedisStack<TClient extends ShipRedisClient>(
   let closing: Promise<void> | undefined;
 
   const onBeforeClose = (hook: () => void | Promise<void>): void => {
+    if (closing) {
+      throw new RedisCacheError(
+        "SHIP_CACHE_REDIS_OPTIONS_INVALID",
+        "cannot register onBeforeClose hook after close() has started",
+      );
+    }
     if (typeof hook !== "function") {
       throw new RedisCacheError(
         "SHIP_CACHE_REDIS_OPTIONS_INVALID",

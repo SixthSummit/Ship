@@ -173,7 +173,8 @@ export async function run() {
   >(accountFormBinding);
   v2Form.form.controls.name.setValue('BrowserV2');
   const v2Made = await v2Client.call('accounts.create', { body: v2Form.body() });
-  if (!v2Made.ok || v2Made.status !== 201) throw new Error('Browser mixed-version form failed');
+  if (!v2Made.ok || v2Made.status !== 201 || v2Made.data.name !== 'BrowserV2')
+    throw new Error('Browser mixed-version form failed');
   v2Form.destroy();
   const v2Removed = await v2Client.call('accounts.delete', { params: { accountId: 'browser-v2' } });
   if (!v2Removed.ok || v2Removed.status !== 204)

@@ -1116,6 +1116,32 @@ describe("composable Zod 4 wire and date helpers", () => {
     });
   });
 
+  it("preserves pre-existing Zod metadata across wireSchema detachment", () => {
+    const described = wireSchema(z.date().describe("orig"), {
+      type: "string",
+      format: "date-time",
+    });
+    const operation = defineOperation({
+      id: "events.meta",
+      transport: http.get("/events/meta"),
+      input: {},
+      output: { 200: z.object({ at: described }) },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({ at: new Date("2026-09-04T12:00:00.000Z") }),
+    });
+    const contract = projectClientContract(singleOpApp(operation));
+    expect(contract.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["at"],
+      properties: { at: { type: "string", format: "date-time", description: "orig" } },
+    });
+  });
+
   it("projects isoDateString and validates real calendar dates", () => {
     const day = isoDateString();
     const operation = defineOperation({

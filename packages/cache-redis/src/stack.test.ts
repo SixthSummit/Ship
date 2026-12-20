@@ -202,5 +202,8 @@ describe("createShipRedisStack", () => {
     await expect(stack.close()).resolves.toBeUndefined();
     expect(events).toContain("disconnect-throw:retryForever");
     expect(events).toContain("disconnect:failFast");
+    expect(() => stack.onBeforeClose(() => undefined)).toThrow(
+      expect.objectContaining({ code: "SHIP_CACHE_REDIS_OPTIONS_INVALID" }),
+    );
   });
 });
