@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { GraphCliDiagnostic } from "@sixthsummit/ship-cli/graph";
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
@@ -65,6 +65,7 @@ export function resolveWorkspaceConfig(
   | { readonly ok: true; readonly config: WorkspaceConfig }
   | { readonly ok: false; readonly error: BoundedPayloadError } {
   const workspace = resolve(options.workspace ?? process.cwd());
+  let canonicalWorkspace: string;
   try {
     const info = statSync(workspace);
     if (!info.isDirectory()) {
@@ -78,6 +79,7 @@ export function resolveWorkspaceConfig(
         ),
       };
     }
+    canonicalWorkspace = realpathSync(workspace);
   } catch {
     return {
       ok: false,
@@ -103,6 +105,71 @@ export function resolveWorkspaceConfig(
         { path: rawAppPath },
       ),
     };
+  }
+  if (rel === "") {
+    return {
+      ok: false,
+      error: makeErrorResponse(
+        "SHIP_MCP_CONFIG_INVALID",
+        "configured application entry point must reference a file inside the workspace, not the workspace directory itself",
+        "Configure --app or SHIP_MCP_APP with a file path inside the workspace directory.",
+        { path: rawAppPath },
+      ),
+    };
+  }
+
+  if (existsSync(resolvedAppPath)) {
+    if (statSync(resolvedAppPath).isDirectory()) {
+      return {
+        ok: false,
+        error: makeErrorResponse(
+          "SHIP_MCP_CONFIG_INVALID",
+          `configured application entry point ${JSON.stringify(rawAppPath)} is a directory`,
+          "Configure --app or SHIP_MCP_APP with a file path inside the workspace directory.",
+          { path: rawAppPath },
+        ),
+      };
+    }
+    const realAppPath = realpathSync(resolvedAppPath);
+    const realRel = relative(canonicalWorkspace, realAppPath);
+    if (
+      realRel === "" ||
+      realRel === ".." ||
+      realRel.startsWith(`..${sep}`) ||
+      isAbsolute(realRel)
+    ) {
+      return {
+        ok: false,
+        error: makeErrorResponse(
+          "SHIP_MCP_ENTRY_OUTSIDE_WORKSPACE",
+          `configured application entry point ${JSON.stringify(rawAppPath)} escapes workspace ${JSON.stringify(workspace)}`,
+          "Configure --app or SHIP_MCP_APP with a path inside the workspace directory.",
+          { path: rawAppPath },
+        ),
+      };
+    }
+  } else {
+    let ancestor = dirname(resolvedAppPath);
+    while (!existsSync(ancestor)) {
+      const parent = dirname(ancestor);
+      if (parent === ancestor) break;
+      ancestor = parent;
+    }
+    if (existsSync(ancestor)) {
+      const realAncestor = realpathSync(ancestor);
+      const realRel = relative(canonicalWorkspace, realAncestor);
+      if (realRel === ".." || realRel.startsWith(`..${sep}`) || isAbsolute(realRel)) {
+        return {
+          ok: false,
+          error: makeErrorResponse(
+            "SHIP_MCP_ENTRY_OUTSIDE_WORKSPACE",
+            `configured application entry point ${JSON.stringify(rawAppPath)} escapes workspace ${JSON.stringify(workspace)}`,
+            "Configure --app or SHIP_MCP_APP with a path inside the workspace directory.",
+            { path: rawAppPath },
+          ),
+        };
+      }
+    }
   }
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -134,7 +201,7 @@ export function resolveWorkspaceConfig(
     ok: true,
     config: {
       workspace,
-      appPath: rel.length > 0 ? rel.split(sep).join("/") : "ship.config.ts",
+      appPath: rel.split(sep).join("/"),
       timeoutMs,
       maxOutputBytes,
     },
@@ -154,8 +221,13 @@ function resolveWorkerArgs(): readonly string[] {
 }
 
 function appendBounded(current: string, chunk: Buffer): string {
-  if (current.length >= MAX_CAPTURED_STREAM_BYTES) return current;
-  return `${current}${chunk.toString("utf8")}`.slice(0, MAX_CAPTURED_STREAM_BYTES);
+  const currentBytes = Buffer.byteLength(current, "utf8");
+  if (currentBytes >= MAX_CAPTURED_STREAM_BYTES) return current;
+  const remaining = MAX_CAPTURED_STREAM_BYTES - currentBytes;
+  if (chunk.byteLength <= remaining) return `${current}${chunk.toString("utf8")}`;
+  let end = remaining;
+  while (end > 0 && (chunk[end]! & 0xc0) === 0x80) end -= 1;
+  return `${current}${chunk.subarray(0, end).toString("utf8")}`;
 }
 
 function killProcessGroup(pid: number | undefined, signal: NodeJS.Signals): void {
@@ -276,6 +348,10 @@ export function runInspectionWorker(
     });
 
     child.once("close", (code, signal) => {
+      if (forceKillTimer) {
+        clearTimeout(forceKillTimer);
+        forceKillTimer = undefined;
+      }
       if (ipcResponse) {
         settle(ipcResponse);
         return;

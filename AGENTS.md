@@ -19,10 +19,13 @@ Use Node.js `24.24.0` (engines: `^22.24.0 || ^24.24.0 || >=26.15.1`) and the pin
 | `packages/claude-plugin` | `@sixthsummit/ship-claude-plugin` | Lean Claude Code plugin (one shared skill, four commands, `.mcp.json`, zero hooks) |
 | `packages/auth-firebase` | `@sixthsummit/ship-auth-firebase` | Optional Firebase credential and actor adapter |
 | `packages/auth-credentials` | `@sixthsummit/ship-auth-credentials` | First-party password/MFA/session credential auth module and actor provider |
+| `packages/cache` | `@sixthsummit/ship-cache` | Declared read caching extension, actor/tenant-scoped keys, and durable invalidation outbox |
 | `packages/cache-redis` | `@sixthsummit/ship-cache-redis` | Optional Redis backend and `createShipRedisStack` shared-client preset for declared read caching |
+| `packages/jobs` | `@sixthsummit/ship-jobs` | Declared jobs and schedules extension, single-runner leases, dead-letter recovery, and runtime |
 | `packages/jobs-bullmq` | `@sixthsummit/ship-jobs-bullmq` | Optional BullMQ jobs backend |
+| `packages/realtime` | `@sixthsummit/ship-realtime` | Declared realtime channels extension, publication outbox, and backend contract |
 | `packages/realtime-socketio` | `@sixthsummit/ship-realtime-socketio` | Socket.IO + Redis gateway for declared realtime channels (`docs/v4/realtime.md`) |
-| `packages/webhooks` | `@sixthsummit/ship-webhooks` | Pure inbound webhook signature verifiers |
+| `packages/webhooks` | `@sixthsummit/ship-webhooks` | Declared inbound webhook extension, durable receipt/replay, and pure provider signature verifiers |
 | `packages/push` | `@sixthsummit/ship-push` | Optional encrypted VAPID Web Push sender |
 | `packages/storage` | `@sixthsummit/ship-storage` | Declared managed storage with signed uploads, variants, and durable purge |
 | `packages/mail` | `@sixthsummit/ship-mail` | Declared transactional mail delivered through the jobs capability |
@@ -38,7 +41,7 @@ Other key directories:
 - `fixtures/consumers/minimal` and `fixtures/consumers/customized` — packed golden consumer applications.
 - `fixtures/joint-conformance/` — shared ShipAPI ↔ ShipAngular contract fixture.
 - `apps/docs/` and `apps/angular-docs/` — Starlight docs sites projected from `docs/` and `angular/docs/`.
-- `docs/rearchitecture/decisions/` — accepted ADRs (see [ADR-0012](docs/rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md) for the v5 clean break).
+- `docs/rearchitecture/decisions/` — architecture decision records (ADRs) (see [ADR-0012](docs/rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md) for the v5 clean break).
 - `scripts/` — build, pack, edge smoke, isolated runtime audit, CI planning, and release scripts.
 
 ## Authoring rules

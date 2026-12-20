@@ -48,6 +48,14 @@ export async function checkContractCompat(options) {
     );
   }
 
+  if (options.candidate !== undefined && options.appPath !== undefined) {
+    throw usageError(
+      "SHIP_CLI_COMPAT_OPTIONS_INVALID",
+      "cannot specify both --candidate and --app",
+      "Pass either --candidate <path-to-contract.json> or --app <path-to-app>, not both.",
+    );
+  }
+
   const baselinePath = resolve(cwd, options.baseline);
   const baselineContract = await readContractFile(baselinePath, "baseline");
 
@@ -71,6 +79,8 @@ export async function checkContractCompat(options) {
       message: change.message,
       hint: change.hint,
       ...(change.operationId ? { operationId: change.operationId } : {}),
+      ...(change.channelId ? { channelId: change.channelId } : {}),
+      ...(change.attachmentId ? { attachmentId: change.attachmentId } : {}),
       path: change.path,
     }));
     throw new GraphCliError(diagnostics, GRAPH_CLI_EXIT.applicationInvalid);
@@ -129,7 +139,7 @@ async function readContractFile(filePath, role) {
     typeof parsed !== "object" ||
     parsed === null ||
     Array.isArray(parsed) ||
-    typeof parsed.schemaVersion !== "number" ||
+    !Number.isInteger(parsed.schemaVersion) ||
     typeof parsed.appId !== "string" ||
     parsed.appId.length === 0 ||
     !Array.isArray(parsed.operations)

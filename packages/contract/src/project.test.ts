@@ -1,5 +1,6 @@
 import { cacheBackendDependency, cacheExtension, cacheOperation } from "@sixthsummit/ship-cache";
 import {
+  createExecutor,
   defineApp,
   defineModule,
   defineOperation,
@@ -1070,10 +1071,10 @@ describe("composable Zod 4 wire and date helpers", () => {
     ).toBe(false);
   });
 
-  it("projects isoDateTimeCodec as date-time on input and output while decoding to Date", () => {
+  it("projects isoDateTimeCodec on input and isoDateTimeString on output with Date round-trip through executor", async () => {
     const atSchema = isoDateTimeCodec();
     const inputBody = z.object({ scheduledAt: atSchema });
-    const outputBody = z.object({ scheduledAt: atSchema });
+    const outputBody = z.object({ scheduledAt: isoDateTimeString() });
     const operation = defineOperation({
       id: "events.schedule",
       transport: http.post("/events/schedule"),
@@ -1087,7 +1088,8 @@ describe("composable Zod 4 wire and date helpers", () => {
       handler: ({ input }) => ({ scheduledAt: input.body.scheduledAt }),
     });
 
-    const contract = projectClientContract(singleOpApp(operation));
+    const app = singleOpApp(operation);
+    const contract = projectClientContract(app);
     expect(contract.operations[0]?.input.body?.jsonSchema).toEqual({
       type: "object",
       required: ["scheduledAt"],
@@ -1104,6 +1106,40 @@ describe("composable Zod 4 wire and date helpers", () => {
     expect(decoded).toBeInstanceOf(Date);
     expect(decoded.toISOString()).toBe("2026-09-04T12:00:00.000Z");
     expect(atSchema.encode(decoded)).toBe("2026-09-04T12:00:00.000Z");
+
+    const result = await createExecutor(app).run("events.schedule", {
+      body: { scheduledAt: "2026-09-04T14:00:00+02:00" },
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      data: { scheduledAt: "2026-09-04T12:00:00.000Z" },
+    });
+  });
+
+  it("preserves pre-existing Zod metadata across wireSchema detachment", () => {
+    const described = wireSchema(z.date().describe("orig"), {
+      type: "string",
+      format: "date-time",
+    });
+    const operation = defineOperation({
+      id: "events.meta",
+      transport: http.get("/events/meta"),
+      input: {},
+      output: { 200: z.object({ at: described }) },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({ at: new Date("2026-09-04T12:00:00.000Z") }),
+    });
+    const contract = projectClientContract(singleOpApp(operation));
+    expect(contract.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["at"],
+      properties: { at: { type: "string", format: "date-time", description: "orig" } },
+    });
   });
 
   it("projects isoDateString and validates real calendar dates", () => {

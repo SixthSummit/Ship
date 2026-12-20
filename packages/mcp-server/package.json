@@ -1,6 +1,6 @@
 {
   "name": "@sixthsummit/ship-mcp-server",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Operation-kernel MCP server exposing Ship application graph inspection and contract projection tools over stdio",
   "type": "module",
   "main": "./lib/index.js",

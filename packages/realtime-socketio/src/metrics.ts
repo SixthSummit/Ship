@@ -1,5 +1,11 @@
-import type { Attributes, Counter, Histogram, Meter, UpDownCounter } from "@opentelemetry/api";
-import { getFrameworkMeter } from "@sixthsummit/ship-observability-otel/metrics";
+import {
+  type Attributes,
+  type Counter,
+  metrics as globalMetrics,
+  type Histogram,
+  type Meter,
+  type UpDownCounter,
+} from "@opentelemetry/api";
 import type {
   RealtimePublicationRunnerObserver,
   RealtimePublicationRunnerPass,
@@ -39,7 +45,7 @@ export interface RealtimeMetrics {
 }
 
 export function createRealtimeMetrics(
-  meter: Meter = getFrameworkMeter(METER_NAME),
+  meter: Meter = globalMetrics.getMeter(METER_NAME),
 ): RealtimeMetrics {
   const metrics: RealtimeMetrics = {
     connections: meter.createUpDownCounter("ship.realtime.connections", {
@@ -94,7 +100,7 @@ export interface PublicationRunnerMetrics extends RealtimePublicationRunnerObser
  * the same reading the `ship.job.*` instruments give a job runner.
  */
 export function createPublicationRunnerMetrics(
-  meter: Meter = getFrameworkMeter(METER_NAME),
+  meter: Meter = globalMetrics.getMeter(METER_NAME),
 ): PublicationRunnerMetrics {
   const runs = meter.createCounter(PUBLICATION_RUNNER_METRICS.runs, {
     description: "Realtime publication dispatch passes by outcome",

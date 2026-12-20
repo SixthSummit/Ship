@@ -139,7 +139,7 @@ core powering both the CLI and `@sixthsummit/ship-mcp-server` is exported from
 `@sixthsummit/ship-cli/inspect` (`inspectCheckApp`, `listOperations`,
 `inspectNode`, `inspectAffected`, `inspectContract`). Structured diagnostics
 and exit classes are part of that package's typed surface. See
-[MCP & agent tooling](docs/v4/tooling/agent-tooling.md) for the stdio MCP server
+[MCP & agent tooling](./agent-tooling.md) for the stdio MCP server
 and lean Claude Code plugin.
 
 

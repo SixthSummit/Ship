@@ -266,7 +266,7 @@ export function checkContractCompatibility(
 function assertContractShape(contract: unknown, label: string): asserts contract is ClientContract {
   if (
     !isPlainObject(contract) ||
-    typeof contract.schemaVersion !== "number" ||
+    !Number.isInteger(contract.schemaVersion) ||
     typeof contract.appId !== "string" ||
     contract.appId.length === 0 ||
     !Array.isArray(contract.operations)
@@ -424,16 +424,27 @@ function compareTransport(
         );
       }
     }
-    for (const mediaType of baseAllowedTypes) {
-      if (!nextAllowedTypes.has(mediaType) && nextAllowedTypes.size > 0) {
-        collector.record(
-          "SHIP_COMPAT_TRANSPORT_WIDENED",
-          "additive",
-          "transport.metadata.contentType",
-          `response content type ${JSON.stringify(mediaType)} is no longer emitted (subset remains valid)`,
-          "Baseline clients accept the remaining declared response media types.",
-          subject,
-        );
+    if (baseAllowedTypes.size > 0 && nextAllowedTypes.size === 0) {
+      collector.record(
+        "SHIP_COMPAT_TRANSPORT_CHANGED",
+        "breaking",
+        "transport.metadata.contentType",
+        "response content type declaration was removed from candidate contract",
+        "Keep declaring response media types accepted by baseline clients.",
+        subject,
+      );
+    } else {
+      for (const mediaType of baseAllowedTypes) {
+        if (!nextAllowedTypes.has(mediaType) && nextAllowedTypes.size > 0) {
+          collector.record(
+            "SHIP_COMPAT_TRANSPORT_WIDENED",
+            "additive",
+            "transport.metadata.contentType",
+            `response content type ${JSON.stringify(mediaType)} is no longer emitted (subset remains valid)`,
+            "Baseline clients accept the remaining declared response media types.",
+            subject,
+          );
+        }
       }
     }
   }
@@ -640,6 +651,7 @@ function classifyAccessRelation(
       const baseSet = new Set(baseline.permissions);
       const nextSet = new Set(candidate.permissions);
       if (baseline.mode === candidate.mode && setsEqual(baseSet, nextSet)) return "same";
+      if (baseSet.size === 1 && setsEqual(baseSet, nextSet)) return "same";
       if (baseline.mode === "all" && candidate.mode === "all") {
         return isSubset(nextSet, baseSet) ? "relaxed" : "tightened";
       }
@@ -808,8 +820,8 @@ function compareErrors(
   collector: ChangeCollector,
   subject: SubjectContext,
 ): void {
-  const baseByCode = new Map(baseline.map((error) => [error.code, error]));
-  const nextByCode = new Map(candidate.map((error) => [error.code, error]));
+  const baseByCode = new Map((baseline ?? []).map((error) => [error.code, error]));
+  const nextByCode = new Map((candidate ?? []).map((error) => [error.code, error]));
 
   for (const [code, baseError] of baseByCode) {
     const nextError = nextByCode.get(code);
@@ -1177,8 +1189,8 @@ function compareAttachments(
       );
     }
 
-    const baseTypes = new Set(baseAttachment.contentTypes);
-    const nextTypes = new Set(nextAttachment.contentTypes);
+    const baseTypes = new Set(baseAttachment.contentTypes.map(normalizeMediaType));
+    const nextTypes = new Set(nextAttachment.contentTypes.map(normalizeMediaType));
     for (const type of baseTypes) {
       if (!nextTypes.has(type)) {
         collector.record(
@@ -1575,7 +1587,7 @@ function compareSingleSchemas(
     const openSchema = baseEnum ? next : base;
     const enumValues = (baseEnum ?? nextEnum) as readonly JsonValue[];
     const enumMatchesOpen = enumValues.every((value) =>
-      valueMatchesPrimitiveType(value, openSchema.type),
+      valueSatisfiesOpenSchema(value, openSchema),
     );
     if (!enumMatchesOpen) {
       collector.record(
@@ -1912,6 +1924,54 @@ function compareObjectSchemas(
       collector,
       subject,
       override,
+    );
+  } else if (
+    isPlainObject(baseAdditional) &&
+    (nextAdditional === undefined || nextAdditional === true)
+  ) {
+    collector.record(
+      codes.breaking,
+      "breaking",
+      `${path}.additionalProperties`,
+      "output object widened typed additional properties to unconstrained values",
+      "Keep output additional properties compatible with the baseline record schema.",
+      subject,
+    );
+  } else if (isPlainObject(baseAdditional) && nextAdditional === false) {
+    for (const key of Object.keys(nextProps).sort()) {
+      if (Object.hasOwn(baseProps, key)) continue;
+      const propSchema = nextProps[key];
+      if (isPlainObject(propSchema)) {
+        compareJsonSchemas(
+          baseAdditional,
+          propSchema,
+          `${path}.properties.${key}`,
+          "output",
+          collector,
+          subject,
+          override,
+        );
+      }
+    }
+    collector.record(
+      codes.additive,
+      "additive",
+      `${path}.additionalProperties`,
+      "output object narrowed typed additional properties to disallow extra keys",
+      "Baseline clients expecting the record schema remain compatible with declared properties.",
+      subject,
+    );
+  } else if (
+    (baseAdditional === false || baseAdditional === undefined || baseAdditional === true) &&
+    isPlainObject(nextAdditional)
+  ) {
+    collector.record(
+      codes.additive,
+      "additive",
+      `${path}.additionalProperties`,
+      "output object narrowed additional properties to a typed record schema",
+      "Baseline clients accept values conforming to the narrower record schema.",
+      subject,
     );
   }
 }
@@ -2269,6 +2329,81 @@ function readEnumValues(schema: JsonSchema): readonly JsonValue[] | undefined {
   if (Object.hasOwn(schema, "const")) return [schema.const];
   if (Array.isArray(schema.enum)) return schema.enum;
   return undefined;
+}
+
+function valueSatisfiesOpenSchema(value: JsonValue, schema: JsonSchema): boolean {
+  if (!valueMatchesPrimitiveType(value, schema.type)) return false;
+  if (typeof value === "string") {
+    if (typeof schema.minLength === "number" && value.length < schema.minLength) return false;
+    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return false;
+    if (typeof schema.pattern === "string") {
+      try {
+        if (!new RegExp(schema.pattern, "u").test(value)) return false;
+      } catch {
+        return false;
+      }
+    }
+    if (typeof schema.format === "string" && !matchesStringFormat(value, schema.format)) {
+      return false;
+    }
+  }
+  if (typeof value === "number") {
+    if (typeof schema.minimum === "number" && value < schema.minimum) return false;
+    if (typeof schema.maximum === "number" && value > schema.maximum) return false;
+    if (typeof schema.exclusiveMinimum === "number" && value <= schema.exclusiveMinimum) {
+      return false;
+    }
+    if (typeof schema.exclusiveMaximum === "number" && value >= schema.exclusiveMaximum) {
+      return false;
+    }
+    if (typeof schema.multipleOf === "number" && schema.multipleOf > 0) {
+      const ratio = value / schema.multipleOf;
+      if (Math.abs(ratio - Math.round(ratio)) > 1e-9) return false;
+    }
+  }
+  return true;
+}
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
+function matchesStringFormat(value: string, format: string): boolean {
+  if (format === "date") {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
+    if (!match) return false;
+    return isValidCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]));
+  }
+  if (format === "date-time") {
+    const match =
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/iu.exec(
+        value,
+      );
+    if (!match) return false;
+    if (!isValidCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return false;
+    if (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6]) > 59) return false;
+    if (match[7] !== undefined && (Number(match[7]) > 23 || Number(match[8]) > 59)) return false;
+    return true;
+  }
+  if (format === "uuid") {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
+  }
+  if (format === "email") {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
+  }
+  if (format === "uri" || format === "url") {
+    try {
+      new URL(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function valueMatchesPrimitiveType(value: JsonValue, type: JsonValue | undefined): boolean {

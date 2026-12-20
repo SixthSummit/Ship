@@ -224,7 +224,7 @@ export interface OperationClientCodec {
 }
 
 const ISO_DATE_TIME_WIRE_PATTERN =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/u;
 
 /**
  * Browser-safe client codec for ISO-8601 date-time wire values (`codec: "date.iso"`).
@@ -239,8 +239,33 @@ export const dateIsoCodec: OperationClientCodec = Object.freeze({
     return value.toISOString();
   },
   decode(value: unknown): Date {
-    if (typeof value !== "string" || !ISO_DATE_TIME_WIRE_PATTERN.test(value)) {
+    if (typeof value !== "string") {
       throw new TypeError("date.iso codec expects an ISO-8601 date-time string to decode");
+    }
+    const match = ISO_DATE_TIME_WIRE_PATTERN.exec(value);
+    if (!match) {
+      throw new TypeError("date.iso codec expects an ISO-8601 date-time string to decode");
+    }
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6]);
+    const tzHour = match[7] !== undefined ? Number(match[7]) : undefined;
+    const tzMinute = match[8] !== undefined ? Number(match[8]) : undefined;
+    const calendar = new Date(Date.UTC(year, month - 1, day));
+    if (
+      calendar.getUTCFullYear() !== year ||
+      calendar.getUTCMonth() !== month - 1 ||
+      calendar.getUTCDate() !== day ||
+      hour > 23 ||
+      minute > 59 ||
+      second > 59 ||
+      (tzHour !== undefined && tzHour > 23) ||
+      (tzMinute !== undefined && tzMinute > 59)
+    ) {
+      throw new TypeError("date.iso codec received an invalid date-time value");
     }
     const parsed = new Date(value);
     if (Number.isNaN(parsed.getTime())) {

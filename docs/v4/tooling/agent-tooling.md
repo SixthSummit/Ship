@@ -1,6 +1,6 @@
 # MCP & agent tooling
 
-ShipAPI ships operation-kernel agent tooling implementing [ADR-0020](docs/rearchitecture/decisions/0020-current-architecture-agent-tooling.md). All tools inspect the compiled application graph in `ship.config.ts` directly — no running HTTP server or route registry endpoint is required.
+ShipAPI ships operation-kernel agent tooling implementing [ADR-0020](../../rearchitecture/decisions/0020-current-architecture-agent-tooling.md). All tools inspect the compiled application graph in `ship.config.ts` directly — no running HTTP server or route registry endpoint is required.
 
 ## Shared inspection core (`@sixthsummit/ship-cli/inspect`)
 

@@ -181,5 +181,16 @@ describe("Ship compat CLI", () => {
       exitCode: 2,
       diagnostics: [{ code: "SHIP_CLI_COMPAT_CANDIDATE_INVALID" }],
     });
+
+    await expect(
+      checkContractCompat({
+        baseline: baselinePath,
+        candidate: resolve(temporaryDirectory, "additive.json"),
+        appPath: fixtureApp,
+      }),
+    ).rejects.toMatchObject({
+      exitCode: 2,
+      diagnostics: [{ code: "SHIP_CLI_COMPAT_OPTIONS_INVALID" }],
+    });
   });
 });

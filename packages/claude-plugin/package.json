@@ -1,6 +1,6 @@
 {
   "name": "@sixthsummit/ship-claude-plugin",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Lean Claude Code plugin for the ShipAPI operation kernel (ADR-0020): one skill, four evidence-driven commands, and MCP wiring",
   "type": "module",
   "main": "./lib/index.js",
@@ -24,6 +24,7 @@
     "NOTICE"
   ],
   "scripts": {
+    "prebuild": "node ../../scripts/sync-claude-plugin-version.mjs",
     "build": "node ../../scripts/clean-package.mjs && tsc -p tsconfig.json",
     "type-check": "tsc --noEmit -p tsconfig.check.json",
     "test": "vitest run --root ../.. packages/claude-plugin/src",

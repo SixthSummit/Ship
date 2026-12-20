@@ -33,7 +33,7 @@
     "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
-    "ioredis": "^5.10.1",
+    "ioredis": "^5.11.1",
     "testcontainers": "^12.1.0"
   },
   "engines": {

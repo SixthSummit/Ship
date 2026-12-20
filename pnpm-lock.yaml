@@ -30,7 +30,6 @@ overrides:
   undici@^7: ^7.29.1
   undici@^8: ^8.10.2
   proxy-addr: ^2.0.8
-  '@modelcontextprotocol/sdk': ^1.31.0
   gcp-metadata@8.1.4>gaxios: 7.3.1
   '@grpc/grpc-js': ^1.14.5
   miniflare>sharp: ^0.35.5
@@ -383,7 +382,7 @@ importers:
         specifier: workspace:^
         version: link:../testing
       ioredis:
-        specifier: ^5.10.1
+        specifier: ^5.11.1
         version: 5.11.1
       testcontainers:
         specifier: ^12.1.0
@@ -603,7 +602,7 @@ importers:
         specifier: ^0.45.2
         version: 0.45.2(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(pg@8.23.0)
       ioredis:
-        specifier: ^5.10.1
+        specifier: ^5.11.1
         version: 5.11.1
       pg:
         specifier: ^8.16.3
@@ -746,9 +745,6 @@ importers:
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
-      '@sixthsummit/ship-observability-otel':
-        specifier: workspace:^
-        version: link:../observability-otel
       socket.io:
         specifier: ^4.8.3
         version: 4.8.3

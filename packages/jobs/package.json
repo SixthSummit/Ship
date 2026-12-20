@@ -1,6 +1,6 @@
 {
   "name": "@sixthsummit/ship-jobs",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Declared jobs, schedules, single-runner locks, and runtime extension for Ship applications",
   "type": "module",
   "main": "./lib/index.js",

@@ -105,11 +105,17 @@ describe("@sixthsummit/ship-claude-plugin", () => {
     );
     await writeFile(
       resolve(badMcp, ".mcp.json"),
-      JSON.stringify({ mcpServers: { ship: { args: [] } } }),
+      JSON.stringify({ mcpServers: { ship: { args: ["ship-mcp-server"] } } }),
+    );
+    await mkdir(resolve(badMcp, "skills/crlf-skill"), { recursive: true });
+    await writeFile(
+      resolve(badMcp, "skills/crlf-skill/SKILL.md"),
+      "---\r\nname: crlf-skill\r\ndescription: Windows line endings\r\n---\r\nValid body.\r\n",
     );
     const badMcpResult = await validatePluginPackage(badMcp);
     expect(badMcpResult.errors).toContain(
-      '.mcp.json must configure mcpServers.ship pointing at "ship-mcp-server"',
+      '.mcp.json must configure mcpServers.ship with a non-empty command pointing at "ship-mcp-server"',
     );
+    expect(badMcpResult.skills).toContain("crlf-skill");
   });
 });

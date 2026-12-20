@@ -441,5 +441,31 @@ export const itemOutputSchema = z.object({
       await hangTransport.close();
       await rm(hangWs, { recursive: true, force: true });
     }
+
+    // Symlink escape and directory entry-point rejection
+    const symlinkWs = await mkdtemp(resolve(tmpdir(), "ship-mcp-sym-"));
+    const outsideDir = await mkdtemp(resolve(tmpdir(), "ship-mcp-outside-"));
+    const outsideTarget = resolve(outsideDir, "outside.config.ts");
+    await writeFile(outsideTarget, "export const app = null;\n");
+    await symlink(outsideTarget, resolve(symlinkWs, "ship.config.ts"));
+    const { client: symClient, transport: symTransport } = await connectClient(symlinkWs);
+    const { client: dirClient, transport: dirTransport } = await connectClient(symlinkWs, [
+      "--app",
+      ".",
+    ]);
+    try {
+      const escaped = await symClient.callTool({ name: "check_app", arguments: {} });
+      expect(escaped.isError).toBe(true);
+      expect(parseTextJson(escaped).error.code).toBe("SHIP_MCP_ENTRY_OUTSIDE_WORKSPACE");
+
+      const dirEntry = await dirClient.callTool({ name: "check_app", arguments: {} });
+      expect(dirEntry.isError).toBe(true);
+      expect(parseTextJson(dirEntry).error.code).toBe("SHIP_MCP_CONFIG_INVALID");
+    } finally {
+      await symTransport.close();
+      await dirTransport.close();
+      await rm(symlinkWs, { recursive: true, force: true });
+      await rm(outsideDir, { recursive: true, force: true });
+    }
   });
 });

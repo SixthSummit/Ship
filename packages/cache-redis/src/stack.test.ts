@@ -165,4 +165,45 @@ describe("createShipRedisStack", () => {
       }),
     ).toThrow(expect.objectContaining({ code: "SHIP_CACHE_REDIS_OPTIONS_INVALID" }));
   });
+
+  it("disconnects already-created clients if instantiating a later client throws", () => {
+    const events: string[] = [];
+    expect(() =>
+      createShipRedisStack({
+        bullmq: true,
+        createClient: (options, role) => {
+          if (role === "bullmqWorker") throw new Error("worker init failed");
+          return makeFakeClient(role, options, events);
+        },
+      }),
+    ).toThrow("worker init failed");
+    expect(events).toEqual(["disconnect:retryForever", "disconnect:failFast"]);
+  });
+
+  it("continues closing remaining clients if disconnect throws", async () => {
+    const events: string[] = [];
+    const stack = createShipRedisStack({
+      createClient: (options, role) => {
+        const client = makeFakeClient(role, options, events, {
+          quit: async () => {
+            throw new Error("quit failed");
+          },
+        });
+        if (role === "retryForever") {
+          client.disconnect.mockImplementation(() => {
+            events.push("disconnect-throw:retryForever");
+            throw new Error("disconnect failed");
+          });
+        }
+        return client;
+      },
+    });
+
+    await expect(stack.close()).resolves.toBeUndefined();
+    expect(events).toContain("disconnect-throw:retryForever");
+    expect(events).toContain("disconnect:failFast");
+    expect(() => stack.onBeforeClose(() => undefined)).toThrow(
+      expect.objectContaining({ code: "SHIP_CACHE_REDIS_OPTIONS_INVALID" }),
+    );
+  });
 });

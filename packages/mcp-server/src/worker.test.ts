@@ -89,6 +89,8 @@ export const app = defineApp({
     });
     expect(() => parseCliConfig(["--unknown"], {})).toThrow(/Unknown option/);
     expect(() => parseCliConfig(["--workspace"], {})).toThrow(/Missing value/);
+    expect(() => parseCliConfig(["--workspace", ""], {})).toThrow(/non-empty/);
+    expect(() => parseCliConfig([], { SHIP_MCP_WORKSPACE: "  " })).toThrow(/non-empty/);
     expect(() => parseCliConfig(["--timeout-ms", "0"], {})).toThrow(/integer >= 1/);
   });
 

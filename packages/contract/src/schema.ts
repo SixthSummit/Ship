@@ -188,6 +188,10 @@ export function wireSchema<TSchema extends z.ZodType>(
     );
   }
   const detached = z.core.clone(schema, schema._zod.def, { parent: false });
+  const existingMeta = z.globalRegistry.get(schema);
+  if (existingMeta !== undefined) {
+    z.globalRegistry.add(detached, { ...existingMeta });
+  }
   return attachWireJsonSchema(detached, normalized);
 }
 
@@ -214,10 +218,12 @@ export function isoDateTimeString() {
 /**
  * Composable Zod 4 ISO-8601 date-time wire codec (`string` ↔ `Date`).
  *
- * Decodes wire ISO-8601 date-time strings (UTC `Z` or explicit `±HH:MM` offset)
- * into `Date` instances on input and encodes `Date` instances back to canonical
- * UTC ISO-8601 strings. Projects to `{ type: "string", format: "date-time" }`
- * for both `input` and `output`.
+ * Intended for operation **input** schemas: decodes wire ISO-8601 date-time
+ * strings (UTC `Z` or explicit `±HH:MM` offset) into `Date` instances and
+ * projects to `{ type: "string", format: "date-time" }`. Pair with
+ * `isoDateTimeString()` on operation **output** schemas because Standard Schema
+ * output validation executes `validate()` (decode), not Zod `encode()`.
+ * Direct `encode()` / `decode()` calls remain available on the returned codec.
  */
 export function isoDateTimeCodec() {
   return wireSchema(

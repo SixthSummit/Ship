@@ -78,12 +78,23 @@ export async function validatePluginPackage(
       typeof servers === "object" && servers !== null && !Array.isArray(servers)
         ? (servers as Record<string, unknown>).ship
         : undefined;
+    const command =
+      typeof shipServer === "object" && shipServer !== null && !Array.isArray(shipServer)
+        ? (shipServer as Record<string, unknown>).command
+        : undefined;
     const args =
       typeof shipServer === "object" && shipServer !== null && !Array.isArray(shipServer)
         ? (shipServer as Record<string, unknown>).args
         : undefined;
-    if (!Array.isArray(args) || !args.includes("ship-mcp-server")) {
-      errors.push('.mcp.json must configure mcpServers.ship pointing at "ship-mcp-server"');
+    if (
+      typeof command !== "string" ||
+      command.trim().length === 0 ||
+      !Array.isArray(args) ||
+      !args.includes("ship-mcp-server")
+    ) {
+      errors.push(
+        '.mcp.json must configure mcpServers.ship with a non-empty command pointing at "ship-mcp-server"',
+      );
     }
   }
 
@@ -170,7 +181,7 @@ function validateMarkdownFrontmatter(
   requiredKeys: readonly string[],
   errors: string[],
 ): void {
-  const match = /^---\n([\s\S]*?)\n---\n/u.exec(content);
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/u.exec(content);
   if (!match) {
     errors.push(`${label} is missing YAML frontmatter`);
     return;
