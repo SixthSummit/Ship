@@ -11,7 +11,7 @@ Read `AGENTS.md`, `../packages/angular/CLAUDE.md`, and the applicable accepted A
 ## Boundaries
 
 - Framework source includes the root surface plus `/operations`, `/ship-api`, `/auth`,
-  `/forms`, `/upload`, `/download`, `/stream`, `/socket`, `/testing`, and `/hono-v4`
+  `/forms`, `/upload`, `/download`, `/stream`, `/socket`, and `/testing`
   entrypoints.
 - Schematics and the template are public developer surfaces; coordinate their behavior
   with library changes rather than leaving them stale.
@@ -27,7 +27,6 @@ Read `AGENTS.md`, `../packages/angular/CLAUDE.md`, and the applicable accepted A
 - Auth/request policy is one operation-aware pipeline and is request-scoped under SSR.
 - Capability transports remain explicit and abortable.
 - Root Hono/resource wrappers are compatibility surfaces; do not extend them.
-- `/hono-v4` must never pull Hono into ShipAngular's runtime package.
 
 ## Completion evidence
 

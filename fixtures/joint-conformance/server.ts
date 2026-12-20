@@ -1,6 +1,9 @@
 import { createServer } from "node:http";
+import type { Hono } from "hono";
 import { adapter } from "./app.js";
-export async function startFixture() {
+import { adapter as additiveV2Adapter } from "./v2-additive-app.js";
+
+async function startAdapterFixture(targetAdapter: Hono) {
   const captures: Record<string, string>[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -38,7 +41,7 @@ export async function startFixture() {
       res.end();
       return;
     }
-    const response = await adapter.fetch(
+    const response = await targetAdapter.fetch(
       new Request(`http://fixture.test${req.url}`, {
         method: req.method,
         headers,
@@ -60,4 +63,12 @@ export async function startFixture() {
     origin: `http://127.0.0.1:${address.port}`,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
+}
+
+export async function startFixture() {
+  return startAdapterFixture(adapter);
+}
+
+export async function startAdditiveV2Fixture() {
+  return startAdapterFixture(additiveV2Adapter);
 }

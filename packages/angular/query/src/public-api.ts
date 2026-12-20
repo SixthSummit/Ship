@@ -1,7 +1,13 @@
 export { provideShipQuery } from './browser-provider/provide-ship-query';
+export { QUERY_STALE, type QueryStaleTier } from './browser-provider/query-stale-tiers';
 export type { ShipQueryConfig, ShipQueryFreshness } from './browser-provider/ship-query-config';
 export type { ShipQueryContext } from './browser-provider/ship-query-context';
 export { SHIP_QUERY_CONTEXT } from './browser-provider/ship-query-context-token';
+export {
+  createVisibilityGatedInvalidator,
+  type ShipVisibilityGatedInvalidator,
+  type ShipVisibilityGatedInvalidatorOptions,
+} from './cache-effects/create-visibility-gated-invalidator';
 export { invalidateShipQueries } from './cache-effects/invalidate-ship-queries';
 export type {
   ShipQueryCacheData,

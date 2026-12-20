@@ -10,6 +10,7 @@ import {
   hashKey,
   queryOptions,
 } from '@tanstack/angular-query-experimental';
+import { QUERY_STALE } from '../browser-provider/query-stale-tiers';
 import { createShipQueryKey } from '../keys/create-ship-query-key';
 import type { ShipQueryKey } from '../keys/ship-query-key';
 import { assertShipReadBinding, type ShipReadBinding } from '../keys/ship-read-binding';
@@ -102,7 +103,7 @@ export function shipQueryOptions<
     | undefined;
   const enabled = input !== undefined && context.scope.isCurrent(scope);
   return queryOptions<ShipQueryEnvelope<TContract, TId>, Error, TSelected, ShipQueryKey>({
-    staleTime: defaults?.staleTime ?? 30000,
+    staleTime: defaults?.staleTime ?? QUERY_STALE.DEFAULT,
     gcTime: defaults?.gcTime ?? 300000,
     refetchOnMount: defaults?.refetchOnMount ?? true,
     refetchOnWindowFocus: defaults?.refetchOnWindowFocus ?? true,

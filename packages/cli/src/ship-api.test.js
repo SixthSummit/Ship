@@ -32,10 +32,12 @@ describe("focused Ship CLI", () => {
 
     expect(program.commands.map((command) => command.name())).toEqual([
       "create",
+      "add",
       "check",
       "inspect",
       "affected",
       "contract",
+      "compat",
       "migrate-routes",
     ]);
     expect(program.version()).toBe("9.8.7");
@@ -85,6 +87,63 @@ describe("focused Ship CLI", () => {
     expect(stderr.mock.calls.map(([value]) => value).join("")).toContain(
       "project name must be lower-case kebab-case",
     );
+  });
+
+  it("executes add module and add operation through Commander", async () => {
+    const options = {
+      version: "1.0.0",
+      cwd: temporaryDirectory,
+      templateDirectory: resolve(sourceDirectory, "../templates/operation"),
+      releaseManifest: {
+        schemaVersion: 1,
+        packageManager: "pnpm@10.34.6",
+        packages: {
+          "@sixthsummit/ship-contract": "1.6.0",
+          "@sixthsummit/ship-core": "1.3.0",
+          "@sixthsummit/ship-hono": "1.3.0",
+        },
+        dependencies: { hono: "^4.13.13", zod: "^4.6.7" },
+        devDependencies: { "@sixthsummit/ship-cli": "1.4.0" },
+      },
+    };
+    await createCli(options).parseAsync([
+      "node",
+      "ship-api",
+      "create",
+      "shop-api",
+      "--skip-install",
+    ]);
+    const projectDir = resolve(temporaryDirectory, "shop-api");
+
+    await createCli({ version: "1.0.0", cwd: projectDir }).parseAsync([
+      "node",
+      "ship-api",
+      "add",
+      "module",
+      "billing",
+    ]);
+    expect(process.exitCode).toBeUndefined();
+
+    await createCli({ version: "1.0.0", cwd: projectDir }).parseAsync([
+      "node",
+      "ship-api",
+      "add",
+      "operation",
+      "billing.create-invoice",
+      "--method",
+      "post",
+    ]);
+    expect(process.exitCode).toBeUndefined();
+    expect(stderr).not.toHaveBeenCalled();
+
+    await createCli({ version: "1.0.0", cwd: projectDir }).parseAsync([
+      "node",
+      "ship-api",
+      "add",
+      "operation",
+      "bad",
+    ]);
+    expect(process.exitCode).toBe(2);
   });
 
   it.each([

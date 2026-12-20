@@ -60,6 +60,7 @@
     "@sixthsummit/ship-console": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-hono": "workspace:*",
+    "@sixthsummit/ship-jobs": "workspace:*",
     "@sixthsummit/ship-mail": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "@types/pg": "^8.15.6",

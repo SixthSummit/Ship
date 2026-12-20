@@ -1,7 +1,7 @@
-import { utf8Bytes } from "@sixthsummit/ship-core";
 import { describe, expect, it } from "vitest";
 import { WEBHOOK_VERIFIER_SUBPATHS } from "./index.js";
 import { sharedSecretHeader, sharedSecretWebhookVerifier } from "./shared-secret.js";
+import { utf8Bytes } from "./webhook-crypto.js";
 
 const secret = "dedicated-rotatable-secret";
 const body = utf8Bytes("{}");

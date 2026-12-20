@@ -29,7 +29,7 @@ A `UserPromptSubmit` hook may inject app-owned feature documentation from
 
 ## When in doubt
 
-`AGENTS.md` and `packages/core/CLAUDE.md` (in the framework repo) are
+`angular/AGENTS.md` and `packages/angular/CLAUDE.md` (in the framework repo) are
 canonical. The framework's ESLint custom rules surface most drift; if
 `pnpm lint` says you violated a rule, fix the code (don't disable the
 rule).

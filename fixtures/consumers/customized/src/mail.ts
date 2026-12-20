@@ -1,4 +1,4 @@
-import { defineMailer } from "@sixthsummit/ship-core";
+import { defineMailer } from "@sixthsummit/ship-mail";
 import { z } from "zod";
 
 /**

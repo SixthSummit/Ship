@@ -53,12 +53,6 @@ const entrypoints = [
   },
   { name: './forms', file: 'sixthsummit-ship-angular-forms', types: 'forms/index.d.ts' },
   { name: './testing', file: 'sixthsummit-ship-angular-testing', types: 'testing/index.d.ts' },
-  { name: './hono-v4', file: 'sixthsummit-ship-angular-hono-v4', types: 'hono-v4/index.d.ts' },
-  {
-    name: './legacy-rest',
-    file: 'sixthsummit-ship-angular-legacy-rest',
-    types: 'legacy-rest/index.d.ts',
-  },
 ];
 
 const targets = entrypoints.flatMap(entrypoint => [

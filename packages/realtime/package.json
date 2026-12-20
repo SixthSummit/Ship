@@ -1,0 +1,50 @@
+{
+  "name": "@sixthsummit/ship-realtime",
+  "version": "0.1.0",
+  "description": "Declared realtime channels, presence, and transactional outbox publication extension for Ship applications",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js",
+      "default": "./lib/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "lib/",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean-package.mjs && tsc -p tsconfig.json",
+    "type-check": "tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run --root ../.. packages/realtime/src --exclude '**/*.integration.test.ts'",
+    "test:coverage": "vitest run --root ../.. packages/realtime/src --exclude '**/*.integration.test.ts' --coverage"
+  },
+  "peerDependencies": {
+    "@sixthsummit/ship-core": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^"
+  },
+  "devDependencies": {
+    "@sixthsummit/ship-core": "workspace:*",
+    "@sixthsummit/ship-jobs": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
+  },
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SixthSummit/Ship.git",
+    "directory": "packages/realtime"
+  }
+}

@@ -9,7 +9,7 @@
 //   - Exported variables whose initializer is typed as one of the above.
 //
 // It runs against `**/public-api.ts` and any file matching `**/index.ts` inside
-// packages/core/ or modules/* (the conventional re-export entry points).
+// packages/angular/ (the conventional re-export entry points).
 
 const FORBIDDEN_TYPES = new Set([
   'Observable',

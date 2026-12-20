@@ -8,8 +8,11 @@
 import type {
   RealtimePresenceFailureReason,
   RealtimeSubscriptionFailureReason,
-} from "@sixthsummit/ship-core";
-import { REALTIME_PRESENCE_MAX_LIMIT, REALTIME_SCOPE_KEY_PATTERN } from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-realtime";
+import {
+  REALTIME_PRESENCE_MAX_LIMIT,
+  REALTIME_SCOPE_KEY_PATTERN,
+} from "@sixthsummit/ship-realtime";
 
 export const SHIP_NAMESPACE = "/ship";
 export const WIRE_VERSION = 1;

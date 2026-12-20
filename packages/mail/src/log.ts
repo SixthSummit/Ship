@@ -1,4 +1,4 @@
-import type { MailProvider, MailProviderOutcome, MailSendRequest } from "@sixthsummit/ship-core";
+import type { MailProvider, MailProviderOutcome, MailSendRequest } from "./mail.js";
 
 export interface LoggedMail extends MailSendRequest {
   readonly providerMessageId: string;

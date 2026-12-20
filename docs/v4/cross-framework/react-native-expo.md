@@ -73,10 +73,3 @@ The kernel declares streaming responses and realtime publication in separate
 contracts (ADRs 0016 and 0017). A mobile integration must explicitly cover typed event
 or message schemas, close/completion semantics, reconnect, current auth on
 reconnect, and cancellation. Never put bearer credentials in query parameters.
-
-## Compatibility window
-
-Existing RN/Expo apps may retain `hc<typeof app>()` while the generated
-application-contract package and shared client fixture are finalized. New
-integration code should be kept behind a structural client/resource seam so the
-compatibility adapter can be removed without rewriting every screen.

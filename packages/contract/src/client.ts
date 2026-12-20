@@ -223,6 +223,33 @@ export interface OperationClientCodec {
   readonly decode?: (value: unknown) => unknown | Promise<unknown>;
 }
 
+const ISO_DATE_TIME_WIRE_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
+/**
+ * Browser-safe client codec for ISO-8601 date-time wire values (`codec: "date.iso"`).
+ * Encodes valid `Date` instances to UTC ISO-8601 strings and decodes ISO-8601
+ * date-time strings back into `Date` instances.
+ */
+export const dateIsoCodec: OperationClientCodec = Object.freeze({
+  encode(value: unknown): string {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+      throw new TypeError("date.iso codec expects a valid Date to encode");
+    }
+    return value.toISOString();
+  },
+  decode(value: unknown): Date {
+    if (typeof value !== "string" || !ISO_DATE_TIME_WIRE_PATTERN.test(value)) {
+      throw new TypeError("date.iso codec expects an ISO-8601 date-time string to decode");
+    }
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new TypeError("date.iso codec received an invalid date-time value");
+    }
+    return parsed;
+  },
+});
+
 export interface CreateHttpOperationClientOptions {
   readonly baseUrl: string;
   readonly fetch?: typeof globalThis.fetch;
@@ -912,7 +939,8 @@ function assertContract(contract: ClientContract): void {
     !Array.isArray(contract.operations) ||
     (contract.channels !== undefined && !isRecord(contract.channels)) ||
     (contract.attachments !== undefined && !isRecord(contract.attachments)) ||
-    (contract.richText !== undefined && !isRecord(contract.richText))
+    (contract.richText !== undefined && !isRecord(contract.richText)) ||
+    (contract.extensions !== undefined && !isRecord(contract.extensions))
   ) {
     throw invalidContract("client contract must be a Ship client contract with schemaVersion 1");
   }
@@ -931,7 +959,8 @@ function assertContract(contract: ClientContract): void {
       !isContractTransaction(operation.transaction) ||
       (operation.publishes !== undefined && !Array.isArray(operation.publishes)) ||
       (operation.attachments !== undefined && !Array.isArray(operation.attachments)) ||
-      (operation.richText !== undefined && !Array.isArray(operation.richText))
+      (operation.richText !== undefined && !Array.isArray(operation.richText)) ||
+      (operation.extensions !== undefined && !isRecord(operation.extensions))
     ) {
       throw invalidContract("client contract contains an invalid or duplicate operation");
     }

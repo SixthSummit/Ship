@@ -1,4 +1,3 @@
-import { LegacyRestClientAdapter } from '@sixthsummit/ship-angular/legacy-rest';
 import {
   createPolicyClient,
   type InputOf,
@@ -125,38 +124,7 @@ const audit = realtime.subscribe('tenant.audit', 'tenant-1');
 // @ts-expect-error tenant.audit declares presence: false
 void audit.presence;
 
-const legacyClient = new LegacyRestClientAdapter<FixtureContract>({
-  'accounts.get': {
-    invoke: async () => Response.json({ id: 'account-1', ownerId: null }),
-    declaredErrors: ['ACCOUNT_NOT_FOUND'],
-    successStatuses: [200],
-    decodeSuccess: value => decodeLegacyAccount(value),
-    cancellation: 'forwarded',
-  },
-});
-legacyClient.compatibility('accounts.get') satisfies {
-  readonly mapped: boolean;
-  readonly cancellation?: 'forwarded' | 'discard-only';
-};
-
 export { generatedClient };
-
-function decodeLegacyAccount(value: unknown): {
-  readonly id: string;
-  readonly ownerId: string | null;
-} {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('id' in value) ||
-    typeof value.id !== 'string' ||
-    !('ownerId' in value) ||
-    (value.ownerId !== null && typeof value.ownerId !== 'string')
-  ) {
-    throw new TypeError('Invalid legacy account response');
-  }
-  return { id: value.id, ownerId: value.ownerId };
-}
 
 function policy(
   authentication: 'anonymous' | 'optional' | 'required',

@@ -1,4 +1,4 @@
-import type { MailProvider, MailProviderOutcome, MailSendRequest } from "@sixthsummit/ship-core";
+import type { MailProvider, MailProviderOutcome, MailSendRequest } from "./mail.js";
 
 export const RESEND_API_URL = "https://api.resend.com";
 const DEFAULT_TIMEOUT_MS = 15_000;

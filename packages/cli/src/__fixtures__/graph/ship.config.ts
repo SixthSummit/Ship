@@ -1,15 +1,20 @@
 import {
-  channelPublisherProvider,
   defineApp,
-  defineChannel,
   defineModule,
   defineOperation,
   defineProvider,
   dependency,
   publicAccess,
-  type RealtimePublishBackend,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import {
+  channelPublisherProvider,
+  defineChannel,
+  moduleChannels,
+  operationPublishes,
+  type RealtimePublishBackend,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
 import { z } from "zod";
 
 const clock = dependency<{ now(): string }>("platform.clock");
@@ -51,7 +56,7 @@ const readAccount = defineOperation({
   access: publicAccess(),
   transaction: "none",
   dependencies: { clock, activity: activity.publication },
-  publishes: [activity],
+  extensions: operationPublishes([activity]),
   handler: async ({ input, services }) => {
     await services.activity.publish(input.params.accountId, {
       accountId: input.params.accountId,
@@ -69,7 +74,11 @@ const accounts = defineModule({
   operations: [readAccount],
   imports: ["platform"],
   exports: [],
-  channels: [activity],
+  extensions: moduleChannels([activity]),
 });
 
-export const app = defineApp({ id: "graph-fixture", modules: [platform, accounts] });
+export const app = defineApp({
+  id: "graph-fixture",
+  modules: [platform, accounts],
+  extensions: [realtimeExtension()],
+});

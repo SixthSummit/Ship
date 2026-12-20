@@ -1,16 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { publicAccess } from "./access.js";
-import {
-  ApplicationCompilationError,
-  type CompiledApplication,
-  compileApp,
-  defineApp,
-} from "./application.js";
-import { type CacheBackend, cacheBackendDependency } from "./cache.js";
+import { ApplicationCompilationError, compileApp, defineApp } from "./application.js";
 import { createExecutor, OperationExecutionError } from "./executor.js";
 import { type IdempotencyStore, idempotencyStoreDependency } from "./idempotency.js";
-import { type AnyModule, defineModule } from "./module.js";
+import { defineModule } from "./module.js";
 import {
   type AnyOperation,
   defineOperation,
@@ -64,20 +58,6 @@ function streamOperation(
     },
     ...overrides,
   } as Parameters<typeof defineOperation>[0]);
-}
-
-function createFakeCache(): CacheBackend & {
-  readonly get: ReturnType<typeof vi.fn>;
-  readonly set: ReturnType<typeof vi.fn>;
-} {
-  return {
-    kind: "ship.cache-backend",
-    get: vi.fn(async () => undefined),
-    set: vi.fn(async () => undefined),
-    del: async () => undefined,
-    delByTag: async () => undefined,
-    health: async () => ({ ok: true }),
-  };
 }
 
 function fixtureApp(operation: AnyOperation, providers: readonly AnyProvider[] = []) {
@@ -179,26 +159,6 @@ describe("stream response declarations", () => {
           expect.objectContaining({
             code: "SHIP_OPERATION_STREAM_IDEMPOTENCY_FORBIDDEN",
             path: "idempotency",
-          }),
-        ],
-      }) as ApplicationCompilationError,
-    );
-  });
-
-  it("rejects a read cache declaration on a streaming operation", () => {
-    // Streams bypass the read cache: a frame sequence can never be stored or
-    // replayed, so declaring one is a contradiction the graph reports.
-    const cacheToken = cacheBackendDependency("platform.cache");
-    const operation = {
-      ...streamOperation({ dependencies: { cache: cacheToken } }),
-      cache: { ttlMs: 60_000, scope: "public" },
-    } as AnyOperation;
-    expect(() => fixtureApp(operation, [valueProvider(cacheToken, createFakeCache())])).toThrow(
-      expect.objectContaining({
-        diagnostics: [
-          expect.objectContaining({
-            code: "SHIP_OPERATION_STREAM_CACHE_FORBIDDEN",
-            path: "cache",
           }),
         ],
       }) as ApplicationCompilationError,
@@ -387,56 +347,6 @@ describe("stream execution", () => {
       status: 409,
       error: { code: "STREAM_FIXTURE_FAILED" },
     });
-  });
-
-  it("never reads or stores a streamed result even when a cache declaration bypassed compilation", async () => {
-    // compileApp rejects the combination; this guards the executor for a graph
-    // assembled without it, so frames are always produced by the handler.
-    const cacheToken = cacheBackendDependency("platform.cache");
-    const backend = createFakeCache();
-    const handler = vi.fn(
-      async ({
-        input,
-        stream,
-      }: {
-        input: { body: { count: number } };
-        stream: { emit: (frame: unknown) => Promise<void> };
-      }) => {
-        for (let index = 0; index < input.body.count; index += 1) {
-          await stream.emit({ index, label: `frame-${index}` });
-        }
-        return { emitted: input.body.count };
-      },
-    );
-    const compiled = fixtureApp(streamOperation({ dependencies: { cache: cacheToken }, handler }), [
-      valueProvider(cacheToken, backend),
-    ]);
-    const cached = {
-      ...compiled.operationById["fixtures.stream"],
-      cache: { ttlMs: 60_000, scope: "public" },
-    };
-    const app = {
-      ...compiled,
-      operationById: { "fixtures.stream": cached },
-    } as unknown as CompiledApplication<string, readonly AnyModule[]>;
-    const executor = createExecutor(app);
-    const frames: unknown[] = [];
-    const sink = { write: (frame: unknown) => void frames.push(frame) };
-
-    const first = await executor.run("fixtures.stream", { body: { count: 2 } }, { stream: sink });
-    const second = await executor.run("fixtures.stream", { body: { count: 2 } }, { stream: sink });
-
-    expect(first).toEqual({
-      ok: true,
-      status: 200,
-      data: { emitted: 2 },
-      requestId: expect.any(String),
-    });
-    expect(second).not.toHaveProperty("cache");
-    expect(handler).toHaveBeenCalledTimes(2);
-    expect(frames).toHaveLength(4);
-    expect(backend.get).not.toHaveBeenCalled();
-    expect(backend.set).not.toHaveBeenCalled();
   });
 
   it("validates the terminal value against the 200 output", async () => {

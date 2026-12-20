@@ -25,7 +25,9 @@ const manifestArgument =
     : process.argv[manifestFlagIndex + 1];
 
 const forbiddenRuntimePackages = [
-  '@sixthsummit/ship-api',
+  '@sixthsummit/ship-core',
+  '@sixthsummit/ship-hono',
+  '@sixthsummit/ship-drizzle',
   '@hono/',
   'hono',
   'drizzle-orm',
@@ -57,8 +59,6 @@ try {
       'package/lib/fesm2022/sixthsummit-ship-angular-query.mjs',
       'package/lib/ship-api/index.d.ts',
       'package/lib/testing/index.d.ts',
-      'package/lib/hono-v4/index.d.ts',
-      'package/lib/legacy-rest/index.d.ts',
       'package/lib/auth/index.d.ts',
       'package/lib/firebase-auth/index.d.ts',
       'package/lib/download/index.d.ts',

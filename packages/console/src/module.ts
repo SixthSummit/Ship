@@ -1,16 +1,14 @@
 import type {
-  AnyChannel,
   AnyOperation,
   AnyOutbox,
   AnyProvider,
-  AnyWebhook,
   DependencyToken,
-  RealtimePublishBackend,
   UnitOfWorkDependencyToken,
-  WebhookEventStore,
 } from "@sixthsummit/ship-core";
 import { defineModule, defineOperation, type ShipModule } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import type { AnyChannel, RealtimePublishBackend } from "@sixthsummit/ship-realtime";
+import type { AnyWebhook, WebhookEventStore } from "@sixthsummit/ship-webhooks";
 import { z } from "zod";
 import { type ConsoleCronOperations, defineConsoleCronOperations } from "./cron.js";
 import { InvalidConsoleDefinitionError } from "./errors.js";
@@ -122,7 +120,6 @@ export type ConsoleModule<TOptions extends ConsoleModuleOptions = ConsoleModuleO
     readonly ConsoleOperationOf<TOptions>[],
     readonly AnyProvider[],
     readonly string[],
-    readonly [],
     readonly []
   > & {
     readonly basePath: string;

@@ -8,8 +8,6 @@ export default defineConfig({
       "packages/*/src/**/*.test.js",
       "packages/*/cli/**/*.test.js",
       "scripts/**/*.test.mjs",
-      "modules/**/*.test.ts",
-      "libraries/**/*.test.ts",
     ],
     exclude: [
       "packages/angular/**",
@@ -17,13 +15,12 @@ export default defineConfig({
       "**/node_modules/**",
       "packages/*/lib/**",
       "**/*.integration.test.ts",
-      "**/*.parity.test.ts",
     ],
     globals: true,
     coverage: {
       provider: "v8",
       reportsDirectory: "coverage",
-      include: ["packages/*/src/**/*.{ts,js}", "libraries/**/*.ts"],
+      include: ["packages/*/src/**/*.{ts,js}"],
       exclude: [
         "packages/angular/**",
         "packages/*/src/**/*.test.ts",
@@ -32,9 +29,6 @@ export default defineConfig({
         "packages/*/src/**/*.typecheck.ts",
         "packages/*/src/**/__fixtures__/**",
         "packages/*/src/**/index.ts",
-        "libraries/**/*.test.ts",
-        "libraries/**/*.example.ts",
-        "libraries/**/index.ts",
       ],
       thresholds: {
         lines: 80,

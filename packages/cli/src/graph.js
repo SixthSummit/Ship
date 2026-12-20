@@ -6,7 +6,7 @@ import { tsImport } from "tsx/esm/api";
 /** @typedef {import("@sixthsummit/ship-core").AnyModule} AnyModule */
 /** @typedef {import("@sixthsummit/ship-core").ApplicationGraph} ApplicationGraph */
 /** @typedef {import("@sixthsummit/ship-core").CompiledApplication<string, readonly AnyModule[]>} LoadedApplication */
-/** @typedef {import("@sixthsummit/ship-core").ModuleGraphNode | import("@sixthsummit/ship-core").OperationGraphNode | import("@sixthsummit/ship-core").ProviderGraphNode | import("@sixthsummit/ship-core").ChannelGraphNode | import("@sixthsummit/ship-core").JobGraphNode | ApplicationGraph} GraphNode */
+/** @typedef {import("@sixthsummit/ship-core").ModuleGraphNode | import("@sixthsummit/ship-core").OperationGraphNode | import("@sixthsummit/ship-core").ProviderGraphNode | Record<string, unknown> | ApplicationGraph} GraphNode */
 /** @typedef {"human" | "json"} GraphOutputFormat */
 /** @typedef {"app" | "module" | "operation" | "provider" | "channel" | "job"} GraphKind */
 /** @typedef {0 | 1 | 2} GraphCliExitCode */
@@ -108,6 +108,18 @@ export async function loadApplication(options = {}) {
   }
 
   if (!("app" in loaded)) {
+    const defaultExport = loaded.default;
+    if (
+      isCompatibilityExport(defaultExport) ||
+      (isObject(defaultExport) && isCompatibilityExport(defaultExport.default))
+    ) {
+      throw cliError(
+        "SHIP_CLI_UNSUPPORTED_ARCHITECTURE",
+        `application module ${JSON.stringify(appPath)} exports a legacy route-first application, which is unsupported`,
+        "Migrate to the operation kernel and export the defineApp(...) result as `export const app = ...`.",
+        { path: appPath },
+      );
+    }
     throw cliError(
       "SHIP_CLI_APP_EXPORT_MISSING",
       `application module ${JSON.stringify(appPath)} has no named \`app\` export`,
@@ -177,7 +189,7 @@ const FRAMEWORK_PERMISSION_PREFIX = "ship.";
  * @param {string | undefined} moduleId
  * @returns {readonly Readonly<{permission: string, framework: boolean, operations: readonly string[]}>[]}
  */
-function projectPermissions(graph, moduleId) {
+export function projectPermissions(graph, moduleId) {
   /** @type {Map<string, Set<string>>} */
   const operationsByPermission = new Map();
   const collect = (access, operationId) => {
@@ -192,7 +204,7 @@ function projectPermissions(graph, moduleId) {
     if (moduleId && operation.moduleId !== moduleId) continue;
     collect(operation.access, operation.id);
   }
-  for (const job of graph.jobs ?? []) {
+  for (const job of readGraphJobs(graph)) {
     if (moduleId && job.moduleId !== moduleId) continue;
     if (job.trigger?.kind === "http") collect(job.trigger.access, job.id);
   }
@@ -256,6 +268,14 @@ async function writeGraph(graph, target) {
   }
 }
 
+function isCompatibilityExport(value) {
+  return (
+    isObject(value) &&
+    ((typeof value.fetch === "function" && Array.isArray(value.routes)) ||
+      (typeof value.get === "function" && typeof value.fetch === "function"))
+  );
+}
+
 function assertCompiledApplication(value, path) {
   if (
     !isObject(value) ||
@@ -264,6 +284,14 @@ function assertCompiledApplication(value, path) {
     !isApplicationGraph(value.graph) ||
     value.id !== value.graph.appId
   ) {
+    if (isCompatibilityExport(value)) {
+      throw cliError(
+        "SHIP_CLI_UNSUPPORTED_ARCHITECTURE",
+        `named \`app\` export from ${JSON.stringify(path)} is a legacy route-first application, which is unsupported`,
+        "Migrate to the operation kernel and export the value returned by defineApp(...) or compileApp(...).",
+        { path },
+      );
+    }
     throw cliError(
       "SHIP_CLI_APP_EXPORT_INVALID",
       `named \`app\` export from ${JSON.stringify(path)} is not a compiled Ship application`,
@@ -280,9 +308,31 @@ function isApplicationGraph(value) {
     typeof value.appId === "string" &&
     Array.isArray(value.modules) &&
     Array.isArray(value.operations) &&
-    Array.isArray(value.providers) &&
-    Array.isArray(value.channels)
+    Array.isArray(value.providers)
   );
+}
+
+export function readGraphChannels(graph) {
+  const ext = graph.extensions?.["ship.realtime"];
+  if (isObject(ext) && Array.isArray(ext.channels)) return ext.channels;
+  return Array.isArray(graph.channels) ? graph.channels : [];
+}
+
+export function readGraphJobs(graph) {
+  const ext = graph.extensions?.["ship.jobs"];
+  if (isObject(ext) && Array.isArray(ext.jobs)) return ext.jobs;
+  return Array.isArray(graph.jobs) ? graph.jobs : [];
+}
+
+export function readOperationCacheExt(operation) {
+  const ext = operation.extensions?.["ship.cache"];
+  return isObject(ext) ? ext : {};
+}
+
+export function readOperationJobsExt(operation) {
+  const ext = operation.extensions?.["ship.jobs"];
+  if (Array.isArray(ext)) return ext;
+  return Array.isArray(operation.job) ? operation.job : undefined;
 }
 
 function assertFormat(format) {
@@ -296,7 +346,7 @@ function assertFormat(format) {
   }
 }
 
-function assertKind(kind) {
+export function assertKind(kind) {
   if (!GRAPH_KINDS.has(kind)) {
     throw cliError(
       "SHIP_CLI_GRAPH_KIND_INVALID",
@@ -307,7 +357,7 @@ function assertKind(kind) {
   }
 }
 
-function findNode(graph, kind, id) {
+export function findNode(graph, kind, id) {
   if (kind === "app") {
     if (id && id !== graph.appId) throw nodeNotFound(kind, id);
     return graph;
@@ -320,7 +370,12 @@ function findNode(graph, kind, id) {
       { path: "id" },
     );
   }
-  const collection = graph[`${kind}s`];
+  const collection =
+    kind === "channel"
+      ? readGraphChannels(graph)
+      : kind === "job"
+        ? readGraphJobs(graph)
+        : graph[`${kind}s`];
   const node = collection.find((candidate) => candidate.id === id);
   if (!node) throw nodeNotFound(kind, id);
   return node;
@@ -335,7 +390,7 @@ function nodeNotFound(kind, id) {
   );
 }
 
-function projectAffected(graph, kind, id) {
+export function projectAffected(graph, kind, id) {
   if (kind === "app") return allGraphIds(graph);
   if (kind === "operation" || kind === "job") {
     // Jobs are operations: the same bounded surface applies.
@@ -356,12 +411,14 @@ function projectAffected(graph, kind, id) {
  * invalidating write reaches the reads whose entries it purges.
  */
 function affectedByOperation(graph, operation) {
-  const tags = new Set(operation.invalidates ?? []);
+  const opExt = readOperationCacheExt(operation);
+  const tags = new Set(opExt.invalidates ?? operation.invalidates ?? []);
   const operations = [operation];
   if (tags.size > 0) {
     for (const candidate of graph.operations) {
       if (candidate.id === operation.id) continue;
-      if ((candidate.cache?.tags ?? []).some((tag) => tags.has(tag))) operations.push(candidate);
+      const candCache = readOperationCacheExt(candidate).cache ?? candidate.cache;
+      if ((candCache?.tags ?? []).some((tag) => tags.has(tag))) operations.push(candidate);
     }
   }
   return freezeAffected(
@@ -445,6 +502,17 @@ function renderSuccess(result, format) {
       `openapi: ${result.openapi}`,
     ].join("\n");
   }
+  if (result.command === "compat") {
+    const lines = [
+      `OK ${result.baselineAppId} -> ${result.candidateAppId}`,
+      `${result.summary.operationsChecked} checked · ${result.summary.operationsAdded} added · ${result.summary.additive} additive changes · 0 breaking`,
+    ];
+    for (const change of result.additive) {
+      const subject = change.operationId ?? change.channelId ?? change.attachmentId ?? change.path;
+      lines.push(`ADD ${change.code}${subject ? ` [${subject}]` : ""}: ${change.message}`);
+    }
+    return lines.join("\n");
+  }
   if (result.command === "migrate-routes") {
     return [
       `OK ${result.appId} ${result.catalogRevision}`,
@@ -455,13 +523,14 @@ function renderSuccess(result, format) {
   }
   if (result.command === "check") {
     const graph = result.graph;
-    const jobs = graph.jobs ?? [];
+    const channels = readGraphChannels(graph);
+    const jobs = readGraphJobs(graph);
     // Warnings are retained on the compiled application and mirrored onto the
     // graph; render one list whichever the caller supplied.
     const warnings = result.warnings ?? graph.diagnostics ?? [];
     return [
       `OK ${graph.appId}`,
-      `${graph.modules.length} modules · ${graph.operations.length} operations · ${graph.providers.length} providers · ${graph.channels.length} channels · ${jobs.length} jobs`,
+      `${graph.modules.length} modules · ${graph.operations.length} operations · ${graph.providers.length} providers · ${channels.length} channels · ${jobs.length} jobs`,
       ...(warnings.length ? [`warnings: ${warnings.length}`] : []),
       ...(result.emitted ? [`graph: ${result.emitted}`] : []),
       ...warnings.map((item) => {
@@ -551,6 +620,11 @@ function renderInspectedNode(kind, node, permissions) {
         : []),
     ].join("\n");
   }
+  const opCacheExt = readOperationCacheExt(node);
+  const opCache = opCacheExt.cache ?? node.cache;
+  const opInvalidates = opCacheExt.invalidates ?? node.invalidates ?? [];
+  const opInvalidatesScoped = opCacheExt.invalidatesScoped ?? node.invalidatesScoped ?? [];
+  const opJob = readOperationJobsExt(node);
   return [
     `operation ${node.id}`,
     `module: ${node.moduleId}`,
@@ -560,19 +634,17 @@ function renderInspectedNode(kind, node, permissions) {
     `dependencies: ${displayIds(node.dependencies.map((item) => item.providerId))}`,
     `errors: ${displayIds(node.errors.map((item) => item.code))}`,
     `cache: ${
-      node.cache
-        ? `${node.cache.scope} ttl=${node.cache.ttlMs}ms tags=${displayIds(node.cache.tags)}`
-        : "none"
+      opCache ? `${opCache.scope} ttl=${opCache.ttlMs}ms tags=${displayIds(opCache.tags)}` : "none"
     }`,
     `invalidates: ${displayIds(
-      (node.invalidates ?? []).map((tag) => {
-        const scoped = (node.invalidatesScoped ?? []).find((item) => item.tag === tag);
+      opInvalidates.map((tag) => {
+        const scoped = opInvalidatesScoped.find((item) => item.tag === tag);
         return scoped ? `${tag} (${scoped.scope})` : tag;
       }),
     )}`,
-    ...(node.job
+    ...(opJob
       ? [
-          `job: ${node.job.map((item) => `${item.role}${item.jobId ? ` ${item.jobId}` : ""}${item.action ? ` ${item.action}` : ""}`).join(", ")}`,
+          `job: ${opJob.map((item) => `${item.role}${item.jobId ? ` ${item.jobId}` : ""}${item.action ? ` ${item.action}` : ""}`).join(", ")}`,
         ]
       : []),
   ].join("\n");
@@ -644,7 +716,7 @@ function definitionDiagnostic(cause) {
   };
 }
 
-function normalizeGraphError(cause) {
+export function normalizeGraphError(cause) {
   if (cause instanceof GraphCliError) return cause;
   if (hasApplicationDiagnostics(cause)) {
     return new GraphCliError(cause.diagnostics, GRAPH_CLI_EXIT.applicationInvalid, { cause });

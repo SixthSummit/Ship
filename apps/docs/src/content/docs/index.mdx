@@ -100,7 +100,7 @@ const health = defineOperation({
   <LinkCard
     title="Public API surface"
     href="/public-api-surface/"
-    description="Focused package ownership and the supported compatibility tier."
+    description="Focused package ownership and stability guarantees."
   />
   <LinkCard
     title="Versioning"
@@ -109,18 +109,18 @@ const health = defineOperation({
   />
 </CardGrid>
 
-## Migration and clients
+## Capabilities and clients
 
 <CardGrid>
   <LinkCard
-    title="v2/v3 migration"
-    href="/migration-v3-to-v4/"
-    description="Exact route accounting, physical-schema safety, operation slices, and no-traffic rollout."
+    title="Observability"
+    href="/features/observability/"
+    description="OpenTelemetry tracing and Prometheus metrics composed at process startup."
   />
   <LinkCard
     title="ShipAngular"
     href="/cross-framework/shipangular/"
-    description="The structural client seam, expected failures, SSR isolation, and compatibility adapter."
+    description="The structural client seam, expected failures, and SSR isolation."
   />
   <LinkCard
     title="React Native + Expo"
@@ -136,11 +136,7 @@ const health = defineOperation({
 
 ## Release status
 
-Stable kernel and compatibility packages are released from `main`; `dev`
+Stable kernel and adapter packages are released from `main`; `dev`
 publishes alpha snapshots. See the versioned package changelogs and release
 instructions. Synthetic packed consumers and joint conformance fixtures verify
 framework boundaries; application deployment is a separate decision.
-
-The monolithic `@sixthsummit/ship-api` package, route-first Hono APIs,
-`hc<typeof app>()`, base services, generators, and existing production features
-remain documented as compatibility surfaces during the v4 migration window.

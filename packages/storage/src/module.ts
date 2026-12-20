@@ -1,24 +1,13 @@
+import type { CacheBackend } from "@sixthsummit/ship-cache";
 import {
-  type AnyAttachment,
   type AnyProvider,
-  type AttachmentLedger,
-  attachmentAcceptsContentType,
   authenticatedAccess,
-  type CacheBackend,
-  createJobEnqueuer,
   type DependencyToken,
-  defineJob,
   defineModule,
   defineOperation,
   defineOutboxCleanup,
   defineOutboxDispatcher,
   integerSchema,
-  isAttachment,
-  isAttachmentLedger,
-  isStorageAdapter,
-  type JobBackend,
-  type JobIntervalTrigger,
-  type JobScheduleTrigger,
   type OperationAccess,
   type OperationTransport,
   type OutboxBackend,
@@ -29,11 +18,26 @@ import {
   operationFailure,
   optionalSchema,
   recordSchema,
-  STORAGE_MODULE_ID,
-  type StorageAdapter,
   stringSchema,
   valueProvider,
 } from "@sixthsummit/ship-core";
+import {
+  createJobEnqueuer,
+  defineJob,
+  type JobBackend,
+  type JobIntervalTrigger,
+  type JobScheduleTrigger,
+} from "@sixthsummit/ship-jobs";
+import {
+  type AnyAttachment,
+  type AttachmentLedger,
+  attachmentAcceptsContentType,
+  isAttachment,
+  isAttachmentLedger,
+  isStorageAdapter,
+  STORAGE_MODULE_ID,
+  type StorageAdapter,
+} from "./attachment.js";
 import { createAttachmentCapability } from "./capability.js";
 import { type ImageProcessor, isImageProcessor, variantExtension } from "./image.js";
 import {

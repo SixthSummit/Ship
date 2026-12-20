@@ -1,4 +1,4 @@
-import { defineMailer, type MailRendering } from "@sixthsummit/ship-core";
+import { defineMailer, type MailRendering } from "@sixthsummit/ship-mail";
 import { z } from "zod";
 import { InvalidCredentialAuthDefinitionError } from "./errors.js";
 

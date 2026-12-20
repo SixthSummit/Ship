@@ -34,7 +34,7 @@ Supply one boundary factory at app configuration time:
 
 ```ts
 import { clientContract, type AppContract } from '@my-org/ship-api-contract';
-import { createHttpOperationClient } from '@sixthsummit/ship-api/contract';
+import { createHttpOperationClient } from '@sixthsummit/ship-contract';
 import {
   createOperationRequestPolicy,
   createPolicyClientFromPolicy,
@@ -145,15 +145,8 @@ Framework maintainers additionally run `pnpm test:packed-conformance` and
 `pnpm test:browser-conformance`. When the paired
 ShipAPI artifacts exist, run `pnpm test:joint-conformance -- --manifest <path>`.
 
-## Legacy Hono applications
-
-Pinned v4 applications may temporarily map legacy calls through
-`@sixthsummit/ship-angular/hono-v4`. Keep all route-tree knowledge in that mapping and
-follow the `migrate-hono-to-operations` skill. Do not use the adapter for new features.
-
 ## See also
 
 - `docs/architecture/decisions/0002-operation-client-contract.md`
 - `docs/architecture/OPERATION_CLIENT_GUIDE.md`
-- `docs/architecture/HONO_V4_COMPATIBILITY.md`
 - `docs/architecture/JOINT_CONFORMANCE_PLAN.md`

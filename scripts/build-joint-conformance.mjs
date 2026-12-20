@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { generateContractArtifacts } from "../packages/cli/src/contract.js";
 import { renderOperationFormBinding } from "../packages/cli/src/forms.js";
+import { checkContractCompatibility } from "../packages/contract/lib/compatibility.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outFlag = process.argv.indexOf("--out");
@@ -39,6 +40,59 @@ try {
     cwd: work,
   });
   const contract = JSON.parse(await fs.readFile(generated.contract, "utf8"));
+  await build({
+    entryPoints: [path.join(root, "fixtures/joint-conformance/v2-additive-app.ts")],
+    outfile: path.join(work, "v2-additive-app.mjs"),
+    bundle: true,
+    minify: true,
+    platform: "node",
+    format: "esm",
+    alias,
+    logLevel: "silent",
+  });
+  const additiveGenerated = await generateContractArtifacts({
+    appPath: path.join(work, "v2-additive-app.mjs"),
+    cwd: path.join(work, "v2-additive"),
+  });
+  const additiveContract = JSON.parse(await fs.readFile(additiveGenerated.contract, "utf8"));
+  const additiveCompat = checkContractCompatibility(contract, additiveContract);
+  if (
+    !additiveCompat.compatible ||
+    additiveCompat.breaking.length > 0 ||
+    additiveCompat.additive.length === 0
+  ) {
+    throw new Error(
+      `Joint v2 additive fixture failed compatibility check: ${JSON.stringify(additiveCompat)}`,
+    );
+  }
+  await build({
+    entryPoints: [path.join(root, "fixtures/joint-conformance/v2-breaking-app.ts")],
+    outfile: path.join(work, "v2-breaking-app.mjs"),
+    bundle: true,
+    minify: true,
+    platform: "node",
+    format: "esm",
+    alias,
+    logLevel: "silent",
+  });
+  const breakingGenerated = await generateContractArtifacts({
+    appPath: path.join(work, "v2-breaking-app.mjs"),
+    cwd: path.join(work, "v2-breaking"),
+  });
+  const breakingContract = JSON.parse(await fs.readFile(breakingGenerated.contract, "utf8"));
+  const breakingCompat = checkContractCompatibility(contract, breakingContract);
+  const breakingCodes = new Set(breakingCompat.breaking.map((change) => change.code));
+  for (const requiredCode of [
+    "SHIP_COMPAT_OUTPUT_FIELD_REMOVED",
+    "SHIP_COMPAT_OUTPUT_SCHEMA_INCOMPATIBLE",
+    "SHIP_COMPAT_INPUT_REQUIRED_FIELD_ADDED",
+  ]) {
+    if (breakingCompat.compatible || !breakingCodes.has(requiredCode)) {
+      throw new Error(
+        `Joint v2 breaking fixture did not report ${requiredCode}: ${JSON.stringify(breakingCompat)}`,
+      );
+    }
+  }
   const dirs = {
     contract: path.join(work, "contract"),
     client: path.join(work, "client"),
@@ -153,6 +207,7 @@ try {
       "cancellation",
       "primitive-forms",
       "modeled-session-refresh",
+      "staggered-mixed-version",
     ],
     deferredCapabilities: [
       "backend-sse",

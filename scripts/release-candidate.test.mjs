@@ -73,11 +73,11 @@ describe("release candidate manifest", () => {
         "--output",
         "/private/tmp/candidate",
         "--package",
-        "../ship-angular/packages/core",
+        "../ship-angular/packages/angular",
       ]),
     ).toEqual({
       output: "/private/tmp/candidate",
-      additionalPackages: ["../ship-angular/packages/core"],
+      additionalPackages: ["../ship-angular/packages/angular"],
     });
   });
 });
@@ -90,7 +90,7 @@ function candidatePackage(name, archive, digestCharacter) {
     bytes: 123,
     sha256: `sha256:${digestCharacter.repeat(64)}`,
     source: {
-      repository: "git@github.com:SixthSummit/ship-api.git",
+      repository: "git@github.com:SixthSummit/Ship.git",
       commit: "1".repeat(40),
       packagePath: `packages/${name.slice(name.lastIndexOf("/") + 1)}`,
     },

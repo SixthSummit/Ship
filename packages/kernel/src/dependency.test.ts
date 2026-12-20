@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   dependency,
   effectDependency,
+  extensionDependency,
   isDependencyToken,
   isEffectDependencyToken,
+  isExtensionDependencyToken,
   isUnitOfWork,
   isUnitOfWorkDependencyToken,
   unitOfWorkDependency,
@@ -80,6 +82,99 @@ describe("dependency", () => {
         kind: "ship.dependency",
         id: "email.send",
         delivery: "immediate",
+      }),
+    ).toBe(false);
+  });
+
+  it("creates a distinct extension dependency token", () => {
+    const token = extensionDependency<
+      { readonly raw: true },
+      { readonly scoped: true },
+      { tag: string }
+    >({
+      id: "acme.audit.writer",
+      extensionId: "acme.audit",
+      role: "writer",
+      providerId: "acme.audit.backend",
+      meta: { tag: "v1" },
+    });
+
+    expect(token).toEqual({
+      kind: "ship.dependency",
+      id: "acme.audit.writer",
+      scope: "extension",
+      extensionId: "acme.audit",
+      extensionRole: "writer",
+      providerId: "acme.audit.backend",
+      meta: { tag: "v1" },
+    });
+    expect(Object.isFrozen(token)).toBe(true);
+    expect(isDependencyToken(token)).toBe(true);
+    expect(isExtensionDependencyToken(token)).toBe(true);
+    expect(isExtensionDependencyToken(token, "acme.audit")).toBe(true);
+    expect(isExtensionDependencyToken(token, "acme.other")).toBe(false);
+    expect(isExtensionDependencyToken(dependency("acme.audit.writer"))).toBe(false);
+  });
+
+  it("rejects malformed extension dependency tokens", () => {
+    expect(() =>
+      extensionDependency(null as unknown as { id: string; extensionId: string }),
+    ).toThrow(TypeError);
+    expect(() => extensionDependency({ id: "Bad", extensionId: "acme.audit" })).toThrow(TypeError);
+    expect(() => extensionDependency({ id: "acme.audit.writer", extensionId: "Bad" })).toThrow(
+      TypeError,
+    );
+    expect(() =>
+      extensionDependency({ id: "acme.audit.writer", extensionId: "acme.audit", role: "BadRole" }),
+    ).toThrow(TypeError);
+    expect(() =>
+      extensionDependency({
+        id: "acme.audit.writer",
+        extensionId: "acme.audit",
+        providerId: "BadProvider",
+      }),
+    ).toThrow(TypeError);
+    expect(
+      isDependencyToken({
+        kind: "ship.dependency",
+        id: "acme.audit.writer",
+        scope: "extension",
+      }),
+    ).toBe(false);
+    expect(
+      isDependencyToken({
+        kind: "ship.dependency",
+        id: "acme.audit.writer",
+        scope: "extension",
+        extensionId: "acme.audit",
+        delivery: "immediate",
+      }),
+    ).toBe(false);
+    expect(
+      isDependencyToken({
+        kind: "ship.dependency",
+        id: "acme.audit.writer",
+        scope: "extension",
+        extensionId: "acme.audit",
+        role: "writer",
+      }),
+    ).toBe(false);
+    expect(
+      isDependencyToken({
+        kind: "ship.dependency",
+        id: "acme.audit.writer",
+        scope: "extension",
+        extensionId: "acme.audit",
+        extensionRole: "BadRole",
+      }),
+    ).toBe(false);
+    expect(
+      isDependencyToken({
+        kind: "ship.dependency",
+        id: "acme.audit.writer",
+        scope: "extension",
+        extensionId: "acme.audit",
+        providerId: "BadProvider",
       }),
     ).toBe(false);
   });

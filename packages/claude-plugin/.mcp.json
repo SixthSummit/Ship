@@ -1,12 +1,8 @@
 {
-  "$schema": "https://claude.com/schemas/mcp.json",
   "mcpServers": {
-    "ship-api": {
+    "ship": {
       "command": "npx",
-      "args": ["-y", "@sixthsummit/ship-api-mcp-server"],
-      "env": {
-        "SHIP_API_DEV_URL": "http://localhost:3000"
-      }
+      "args": ["--no-install", "ship-mcp-server"]
     }
   }
 }

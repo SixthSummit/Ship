@@ -1,12 +1,7 @@
-import type { JobBackend, JobIntrospection, JobRunStatus } from "@sixthsummit/ship-core";
-import {
-  defineOperation,
-  jobBackendDependency,
-  jobIntrospection,
-  jobRunNotFound,
-  operationFailure,
-} from "@sixthsummit/ship-core";
+import { defineOperation, operationFailure } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import type { JobBackend, JobIntrospection, JobRunStatus } from "@sixthsummit/ship-jobs";
+import { jobBackendDependency, jobIntrospection, jobRunNotFound } from "@sixthsummit/ship-jobs";
 import { z } from "zod";
 import { consoleCapabilityUnavailable, consoleJobNotFound } from "./errors.js";
 import { consoleAccess } from "./permission.js";

@@ -5,10 +5,9 @@ not a prompt, folder name, Hono handler, or generated document, defines behavior
 
 ## Start here
 
-1. Run `pnpm ship-api inspect app --format json`.
-2. Inspect the affected module or operation by stable ID.
-3. Read only that module, its declared providers, and colocated tests.
-4. Run `pnpm ship-api affected <kind> <id> --format json` before changing a shared node.
+1. Read `.claude/skills/ship-operation-kernel/SKILL.md` for the Understand / Implement / Review / Verify playbook.
+2. When `ship-mcp-server` is configured, use the 5 read-only operation-kernel MCP tools: `check_app`, `list_operations`, `inspect_node`, `affected`, and `get_contract`.
+3. Otherwise run `pnpm ship-api inspect app --format json`, inspect the affected module or operation by stable ID, read only that module's source and tests, and run `pnpm ship-api affected <kind> <id> --format json` before changing a shared node.
 
 ## Structure
 
@@ -18,6 +17,8 @@ not a prompt, folder name, Hono handler, or generated document, defines behavior
   dependencies, effects, transport, and handler together.
 - `ship.config.ts` exposes the compiled app to deterministic CLI tooling.
 - `.ship/contract.json` and `.ship/openapi.json` are generated projections.
+
+Use `pnpm ship-api add module <module-id>` and `pnpm ship-api add operation <module-id>.<operation-name>` to add new modules and operations with plain Zod 4 schemas, wiring, and tests in one command.
 
 ## Invariants
 
@@ -30,6 +31,7 @@ not a prompt, folder name, Hono handler, or generated document, defines behavior
 - Expected failures are declared operation errors; do not throw message-shaped
   protocol responses from handlers.
 - Treat operation IDs and error codes as public compatibility keys.
+- Declare operation schemas with plain Zod 4 (and `@sixthsummit/ship-contract/schema` helpers such as `isoDateTimeString()`, `isoDateTimeCodec()`, `isoDateString()`, or `wireSchema()` for date or transformed fields); reserve `contractSchema()` for non-Zod vendors or top-level opaque codecs.
 - Do not hand-edit generated contract or OpenAPI artifacts.
 
 ## Tests and gates

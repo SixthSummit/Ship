@@ -18,8 +18,7 @@ and automated package conformance.
 - one operation-aware auth/request-policy pipeline for browser and request-scoped SSR;
 - explicit upload, download, stream, and socket capabilities;
 - client-safe typed forms with no Drizzle/server imports;
-- separate generic REST support for third-party APIs;
-- temporary Hono v4 and pre-Hono URL-client compatibility isolated under named entrypoints.
+- separate generic REST support for third-party APIs.
 
 The historical Hono-primary decision is retained in
 [`docs/architecture/CONTRACT.md`](docs/architecture/CONTRACT.md) and superseded by
@@ -46,8 +45,6 @@ The historical Hono-primary decision is retained in
 | `/stream`, `/socket`        | typed SSE/chunked streams and bounded WebSockets                              |
 | `/testing`                  | auth and operation-client conformance helpers                                 |
 | `/eslint`                   | flat-config ESLint plugin with the framework's semantic rules (tooling only)  |
-| `/hono-v4`                  | temporary application-owned compatibility mapping                             |
-| `/legacy-rest`              | temporary URL-client migration mapping for pre-Hono applications              |
 
 The `/query` entrypoint shipped in 4.2.0; it needs the exact optional TanStack Angular
 peer version declared in the package manifest.

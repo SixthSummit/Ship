@@ -21,7 +21,6 @@
     "strictPropertyInitialization": false,
     "forceConsistentCasingInFileNames": true
   },
-  "references": [{ "path": "packages/core" }],
   "include": [],
   "exclude": ["node_modules"]
 }

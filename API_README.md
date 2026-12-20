@@ -4,10 +4,9 @@ ShipAPI is a TypeScript application kernel for defining operations once and
 projecting them onto runtime and tooling adapters.
 
 The operation kernel and focused adapters are maintained on `dev`; stable releases
-come from `main`. `@sixthsummit/ship-api` retains the route-first v4 compatibility
-surface for incremental migrations. Package release status and application
-production rollout are separate decisions. See [package changelogs](CHANGELOG.md)
-for released versions and `.changeset/` for pending changes.
+come from `main`. Package release status and application production rollout are
+separate decisions. See [package changelogs](CHANGELOG.md) for released versions
+and `.changeset/` for pending changes.
 
 ## Architecture
 
@@ -52,7 +51,6 @@ depending on an agent prompt or framework-specific base class.
 | `@sixthsummit/ship-observability-otel` | Optional OpenTelemetry integration |
 | `@sixthsummit/ship-testing` | Parity fixtures and disposable PostgreSQL support |
 | `@sixthsummit/ship-cli` | Graph checks, inspection, impact, contract emission, and route migration |
-| `@sixthsummit/ship-api` | Current v4 compatibility APIs and legacy scaffold tooling |
 
 Core has no HTTP, ORM, auth-provider, logger, or telemetry dependency. Adapters
 can be selected without pulling their trust zones into every application.
@@ -121,9 +119,9 @@ pnpm run verify
 ```
 
 `verify` runs Biome and architecture rules, every workspace type check/build,
-the full Vitest and coverage suites, real PostgreSQL integration tests, legacy
-parity, edge bundling, packed-package installation, both golden consumers, docs,
-and the isolated runtime dependency audit.
+the full Vitest and coverage suites, real PostgreSQL integration tests, edge
+bundling, packed-package installation, both golden consumers, docs, and the
+isolated runtime dependency audit.
 
 Useful focused commands:
 
@@ -133,7 +131,6 @@ pnpm run type-check
 pnpm test
 pnpm run test:coverage
 pnpm run test:integration
-pnpm run test:parity
 pnpm run test:edge
 pnpm run test:pack
 pnpm run test:consumer:minimal
@@ -157,13 +154,13 @@ Dated architecture and consumer evidence records describe the commits tested at
 that time. They are not a claim that the current checkout passed those checks or
 that an application is approved for production.
 
-## Compatibility
+## v5 clean break
 
-Current applications may continue using `@sixthsummit/ship-api`, `createApp`,
-route-first Hono composition, `hc<typeof app>`, `DrizzleEntityService`, legacy
-jobs/cache/storage, and the existing scaffold during the v4 migration window.
-Those APIs are supported compatibility surfaces, not the model for new kernel
-work. They cannot leak into focused packages or become a second graph.
+The legacy v4 route-first compatibility layer (`@sixthsummit/ship-api`,
+`DrizzleEntityService`, `hc<typeof app>()`, source-copied `modules/` and
+`libraries/`, and legacy MCP/plugin packages) has been removed in v5 (see
+[ADR-0012](docs/rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)).
+All applications target the focused operation-kernel packages below.
 
 ## Repository layout
 
@@ -188,7 +185,6 @@ packages/
   observability-otel/  OpenTelemetry adapter
   testing/             development-only fixtures
   cli/                 graph and contract tooling
-  core/                @sixthsummit/ship-api compatibility distribution
   angular/             @sixthsummit/ship-angular
 fixtures/consumers/    packed minimal and customized consumers
 docs/rearchitecture/   RFC execution records, ADRs, gates, and changelog

@@ -27,7 +27,6 @@ Ship/
 │   ├── auth/, firebase-auth/         # authentication entrypoints
 │   ├── download/, upload/, stream/, socket/, realtime/
 │   ├── forms/, query/, testing/      # typed forms, TanStack Query, conformance helpers
-│   ├── hono-v4/, legacy-rest/        # migration-only compatibility
 │   ├── cli/, schematics/, eslint/    # consumer tooling
 │   ├── templates/default/           # generated application scaffold
 │   └── package.json                 # published version source of truth
@@ -126,9 +125,7 @@ Implemented surface on `dev`:
 - **`/push`:** optional Angular service worker subscriptions and signals, with explicit app-owned persistence and an SSR no-op. See ADR 0006 and `docs/guides/WEB_PUSH.md`.
 - **`/forms`:** generated client-safe form bindings; no Drizzle or server-schema import.
 - **`/testing`:** reusable auth and operation-client conformance helpers.
-- **Compatibility:** `createResource()` keeps its current URL/factory and Hono thunk shapes during migration. New behavior belongs in explicit operation APIs.
-- **Compatibility:** `/hono-v4`, `provideShipApiClient`, `SessionAuthAdapter`, legacy transports, and fetch wrappers are migration-only surfaces.
-- **Compatibility:** `/legacy-rest` maps pre-Hono URL clients one operation at a time without weakening the target client or preserving lossy `Promise<T>` errors.
+- **Compatibility:** `createResource()` keeps its current URL/factory and Hono thunk shapes for pinned callers. New behavior belongs in explicit operation APIs.
 - **Compatibility:** current interceptors and `withX(fetch)` wrappers remain until callers move to the operation-aware policy pipeline; do not add another duplicated concern.
 - **Boundary proof:** `pnpm test:packed-conformance` and `pnpm test:browser-conformance` cannot use a sibling checkout or skip; `pnpm test:joint-conformance` requires ShipAPI's real manifest.
 

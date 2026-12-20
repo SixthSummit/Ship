@@ -1,20 +1,13 @@
 import {
   createExecutor,
   defineApp,
-  defineJob,
-  defineJobCleanup,
   defineModule,
   defineOutbox,
   defineOutboxDispatcher,
   effectDependency,
   idempotencyStoreDependency,
-  type JobBackend,
-  type JobRuntime,
-  jobBackendDependency,
-  lockProviderDependency,
   outboxDependency,
   outboxIntent,
-  startJobRuntime,
   systemActor,
   unitOfWorkDependency,
   valueProvider,
@@ -26,6 +19,16 @@ import {
   shipIdempotencyTable,
   shipOutboxTable,
 } from "@sixthsummit/ship-drizzle";
+import {
+  defineJob,
+  defineJobCleanup,
+  type JobBackend,
+  type JobRuntime,
+  jobBackendDependency,
+  jobsExtension,
+  lockProviderDependency,
+  startJobRuntime,
+} from "@sixthsummit/ship-jobs";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
@@ -163,7 +166,7 @@ export function createCrashApplication(options: CrashApplicationOptions) {
     imports: [],
     exports: [],
   });
-  return defineApp({ id: "crash-fixture", modules: [module] });
+  return defineApp({ id: "crash-fixture", modules: [module], extensions: [jobsExtension()] });
 }
 
 export interface CrashRuntimeOptions {

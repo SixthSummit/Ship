@@ -14,6 +14,11 @@
       "import": "./lib/index.js",
       "default": "./lib/index.js"
     },
+    "./compat": {
+      "types": "./lib/compat.d.ts",
+      "import": "./lib/compat.js",
+      "default": "./lib/compat.js"
+    },
     "./contract": {
       "types": "./lib/contract.d.ts",
       "import": "./lib/contract.js",
@@ -23,6 +28,11 @@
       "types": "./lib/graph.d.ts",
       "import": "./lib/graph.js",
       "default": "./lib/graph.js"
+    },
+    "./inspect": {
+      "types": "./lib/inspect.d.ts",
+      "import": "./lib/inspect.js",
+      "default": "./lib/inspect.js"
     },
     "./migration": {
       "types": "./lib/migration.d.ts",
@@ -53,8 +63,11 @@
     "@sixthsummit/ship-core": "workspace:^"
   },
   "devDependencies": {
+    "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-hono": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:*",
+    "@sixthsummit/ship-realtime": "workspace:*",
     "zod": "^4.6.7"
   },
   "engines": {

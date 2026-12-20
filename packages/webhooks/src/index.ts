@@ -1,8 +1,7 @@
 /**
- * `@sixthsummit/ship-webhooks` root entry.
- *
- * Provider verifiers live behind independent subpaths so an application only
- * loads the schemes it binds:
+ * `@sixthsummit/ship-webhooks`: declared inbound webhooks, replay and cleanup
+ * operations, edge-safe WebCrypto helpers, the `webhooksExtension()` kernel
+ * extension, and optional provider verifiers behind independent subpaths:
  *
  * - `@sixthsummit/ship-webhooks/stripe`
  * - `@sixthsummit/ship-webhooks/github`
@@ -11,17 +10,109 @@
  * - `@sixthsummit/ship-webhooks/resend`
  * - `@sixthsummit/ship-webhooks/ghl`
  * - `@sixthsummit/ship-webhooks/shared-secret`
- *
- * The verifier contract itself is owned by `@sixthsummit/ship-core`; this
- * entry only re-exports its types for convenience and imports no provider.
  */
+export { webhooksExtension } from "./extension.js";
 export type {
+  AnyWebhook,
+  AnyWebhookEnqueueReceive,
+  BinaryWebhookDefinition,
+  EmptyWebhookDefinition,
+  EnqueueWebhook,
+  EnqueueWebhookDefinition,
+  EnqueueWebhookDependencies,
+  InlineWebhook,
+  InlineWebhookDefinition,
+  MountedWebhookReplayDefinition,
+  StoredWebhookEvent,
+  TextWebhookDefinition,
+  WebhookAccepted,
+  WebhookBinaryOutput,
+  WebhookBodyHandlerResult,
+  WebhookBodyPolicy,
+  WebhookCleanupDefinition,
+  WebhookDiagnosticCode,
+  WebhookDispatchEvent,
+  WebhookEmptyOutput,
+  WebhookEnqueueReceive,
+  WebhookEventCleanupRequest,
+  WebhookEventCleanupResult,
+  WebhookEventInput,
+  WebhookEventQuery,
+  WebhookEventReference,
+  WebhookEventStore,
+  WebhookHandlerArguments,
+  WebhookIdempotency,
+  WebhookInFlightPolicy,
+  WebhookInputSchemas,
+  WebhookIntentPerformArguments,
+  WebhookObserver,
+  WebhookOperationRole,
+  WebhookReceipt,
+  WebhookReceiptEvent,
+  WebhookReceiptOutcome,
+  WebhookReplayDefinition,
+  WebhookReplayOperation,
+  WebhookReplayParamsSchema,
+  WebhookReplayPathParameter,
+  WebhookReplayTransport,
+  WebhookReplayTransportDeclaration,
+  WebhookReplayTransportInput,
+  WebhookResponseDeclaration,
+  WebhookResponseMode,
+  WebhookRetention,
+  WebhookSecretSource,
+  WebhookTextOutput,
+  WebhookTransport,
+  WebhookTransportMetadata,
   WebhookVerification,
   WebhookVerificationFailureReason,
   WebhookVerificationRequest,
+  WebhookVerified,
   WebhookVerifier,
   WebhookVerifierGuarantees,
-} from "@sixthsummit/ship-core";
+  WebhookVerifierToken,
+} from "./webhook.js";
+export {
+  defineWebhook,
+  defineWebhookCleanup,
+  defineWebhookReplay,
+  defineWebhookVerifier,
+  describeWebhookOperation,
+  InvalidWebhookDefinitionError,
+  isWebhook,
+  isWebhookEventStore,
+  isWebhookSecretSource,
+  isWebhookTransport,
+  isWebhookVerification,
+  isWebhookVerifier,
+  isWebhookVerifierToken,
+  redactHeaders,
+  WEBHOOK_REDACTED_HEADERS,
+  WEBHOOK_REPLAY_PERMISSION,
+  WEBHOOKS_EXTENSION_ID,
+  webhookEventNotFound,
+  webhookEventReferenceSchema,
+  webhookEventStoreDependency,
+  webhookIntent,
+  webhookSecret,
+  webhookSecretSource,
+  webhookVerifierToken,
+} from "./webhook.js";
+export type { WebhookHashAlgorithm } from "./webhook-crypto.js";
+export {
+  base64ToBytes,
+  bytesToBase64,
+  bytesToHex,
+  concatBytes,
+  constantTimeEqual,
+  digest,
+  hexToBytes,
+  hmac,
+  isWithinTolerance,
+  unixSecondsToDate,
+  utf8Bytes,
+  utf8Text,
+} from "./webhook-crypto.js";
 
 export const WEBHOOK_VERIFIER_SUBPATHS = Object.freeze([
   "stripe",

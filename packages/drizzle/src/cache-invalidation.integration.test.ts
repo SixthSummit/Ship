@@ -1,9 +1,13 @@
 import {
   cacheBackendDependency,
+  cacheExtension,
   cacheInvalidationOutbox,
+  cacheOperation,
+  defineCacheInvalidationModule,
+} from "@sixthsummit/ship-cache";
+import {
   createExecutor,
   defineApp,
-  defineCacheInvalidationModule,
   defineModule,
   defineOperation,
   operationError,
@@ -88,7 +92,7 @@ describe("declared cache invalidation integration", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheToken },
-      cache: { ttlMs: 600_000, scope: "public", tags: ["widgets"] },
+      extensions: cacheOperation({ cache: { ttlMs: 600_000, scope: "public", tags: ["widgets"] } }),
       handler: () => ({ total: 1 }),
     });
     const write = defineOperation({
@@ -100,7 +104,7 @@ describe("declared cache invalidation integration", () => {
       access: publicAccess(),
       transaction: "write",
       dependencies: { tx: transactionToken },
-      invalidates: ["widgets"],
+      extensions: cacheOperation({ invalidates: ["widgets"] }),
       handler: async ({ input, services }) => {
         await services.tx.domain.insert(input.body.value);
         if (input.body.fail) throw operationFailure(writeRejected);
@@ -122,7 +126,13 @@ describe("declared cache invalidation integration", () => {
         table: outboxTable,
       }),
     });
-    return createExecutor(defineApp({ id: "cache-integration", modules: [widgets, invalidation] }));
+    return createExecutor(
+      defineApp({
+        id: "cache-integration",
+        modules: [widgets, invalidation],
+        extensions: [cacheExtension()],
+      }),
+    );
   }
 
   const system = { actor: systemActor({ id: "dispatcher" }) };

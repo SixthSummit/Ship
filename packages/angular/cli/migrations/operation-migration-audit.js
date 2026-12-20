@@ -22,7 +22,7 @@ const rules = [
     'operation-mapping',
     'high',
     /(?:from\s+['"]hono\/client['"]|\bhc\s*(?:<[^;()]*?>\s*)?\(|\.\$(?:delete|get|patch|post|put)\s*\()/g,
-    'Keep this call behind the /hono-v4 adapter until its route-tree mapping is replaced by a generated operation ID.'
+    'Replace this Hono route-tree call with a generated operation ID from @sixthsummit/ship-angular/ship-api.'
   ),
   rule(
     'legacy-resource',

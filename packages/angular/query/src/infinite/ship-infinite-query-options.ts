@@ -11,6 +11,7 @@ import {
   type InfiniteData,
   infiniteQueryOptions,
 } from '@tanstack/angular-query-experimental';
+import { QUERY_STALE } from '../browser-provider/query-stale-tiers';
 import type { ShipQueryReadContext } from '../finite/ship-query-context';
 import { canonicalizeKeyValue } from '../keys/canonicalize-key-value';
 import { createShipQueryKey } from '../keys/create-ship-query-key';
@@ -142,7 +143,7 @@ export function shipInfiniteQueryOptions<
     ShipQueryKey,
     TPageParam
   >({
-    staleTime: defaults?.staleTime ?? 30000,
+    staleTime: defaults?.staleTime ?? QUERY_STALE.DEFAULT,
     gcTime: defaults?.gcTime ?? 300000,
     refetchOnMount: defaults?.refetchOnMount ?? true,
     refetchOnWindowFocus: defaults?.refetchOnWindowFocus ?? true,

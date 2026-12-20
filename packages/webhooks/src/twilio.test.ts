@@ -1,6 +1,6 @@
-import { utf8Bytes } from "@sixthsummit/ship-core";
 import { describe, expect, it } from "vitest";
 import { TWILIO_SIGNATURE_HEADER, twilioSignatureHeader, twilioWebhookVerifier } from "./twilio.js";
+import { utf8Bytes } from "./webhook-crypto.js";
 
 const authToken = "twilio_auth_token_fixture";
 const canonicalUrl = "https://api.example.test/webhooks/twilio";

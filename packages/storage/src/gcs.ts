@@ -4,7 +4,7 @@ import type {
   StorageObjectMeta,
   StorageSignedUpload,
   StorageSignUploadRequest,
-} from "@sixthsummit/ship-core";
+} from "./attachment.js";
 
 const MAX_KEY_LENGTH = 1024;
 

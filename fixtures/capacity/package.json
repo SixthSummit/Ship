@@ -13,12 +13,15 @@
     "start": "node --import tsx src/main.ts"
   },
   "dependencies": {
+    "@sixthsummit/ship-cache": "^0.1.0",
     "@sixthsummit/ship-cache-redis": "^0.1.0-alpha.0",
     "@sixthsummit/ship-contract": "^1.1.0",
     "@sixthsummit/ship-core": "^1.0.0",
     "@sixthsummit/ship-drizzle": "^1.0.0",
     "@sixthsummit/ship-hono": "^1.0.0",
+    "@sixthsummit/ship-jobs": "^0.1.0",
     "@sixthsummit/ship-jobs-bullmq": "^0.1.0-alpha.0",
+    "@sixthsummit/ship-realtime": "^0.1.0",
     "@sixthsummit/ship-realtime-socketio": "^0.1.0-alpha.0",
     "@sixthsummit/ship-testing": "^1.0.0",
     "@sixthsummit/ship-webhooks": "^0.1.0-alpha.0",

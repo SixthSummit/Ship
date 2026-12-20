@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { MeterProvider } from "@opentelemetry/api";
+import { backoffDelay } from "@sixthsummit/ship-core";
 import type {
   JobAttemptFailure,
   JobBackend,
@@ -20,8 +21,8 @@ import type {
   JobScheduleState,
   JobScheduleTrigger,
   JobWorkerMode,
-} from "@sixthsummit/ship-core";
-import { backoffDelay, DEFAULT_JOB_RETENTION } from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
+import { DEFAULT_JOB_RETENTION } from "@sixthsummit/ship-jobs";
 import {
   type ConnectionOptions,
   DelayedError,

@@ -36,7 +36,7 @@ declare const beforeEach: ConformanceContext['beforeEach'];
  *
  * @example
  * ```ts
- * // packages/core/src/auth/adapters/conformance.spec.ts
+ * // packages/angular/src/auth/adapters/conformance.spec.ts
  * import { runConformance, MockAuthAdapter } from '@sixthsummit/ship-angular/testing';
  *
  * runConformance(() => new MockAuthAdapter());

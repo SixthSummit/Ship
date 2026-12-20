@@ -1,13 +1,12 @@
+import { defineApp, defineModule, valueProvider } from "@sixthsummit/ship-core";
 import {
-  defineApp,
   defineJob,
-  defineModule,
   type JobRuntime,
   jobBackendDependency,
+  jobsExtension,
   lockProviderDependency,
   startJobRuntime,
-  valueProvider,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { createBullmqJobBackend } from "../backend.js";
@@ -119,6 +118,7 @@ export async function createFixtureRuntime(options: FixtureRuntimeOptions): Prom
         exports: [],
       }),
     ],
+    extensions: [jobsExtension()],
   });
   const runtime = await startJobRuntime(app, { backend, mode: options.mode });
   return { runtime, redis, backend };

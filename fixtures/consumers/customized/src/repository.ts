@@ -1,29 +1,15 @@
 import type { CredentialStore } from "@sixthsummit/ship-auth-credentials";
 import { createDrizzleCredentialStore } from "@sixthsummit/ship-auth-credentials/drizzle";
-import type {
-  AttachmentLedger,
-  IdempotencyStore,
-  JobBackend,
-  MailLedger,
-  OutboxBackend,
-  RichTextDocument,
-  UnitOfWork,
-  WebhookEventStore,
-} from "@sixthsummit/ship-core";
-import { cacheInvalidationOutbox, defineRealtimePublicationOutbox } from "@sixthsummit/ship-core";
+import { cacheInvalidationOutbox } from "@sixthsummit/ship-cache";
 import {
-  createDrizzleAttachmentLedger,
-  createDrizzleIdempotencyStore,
-  createDrizzleJobBackend,
-  createDrizzleMailLedger,
-  createDrizzleOutbox,
-  createDrizzleUnitOfWork,
-  createDrizzleWebhookEventStore,
+  createShipPostgresStack,
   createTenantRepository,
   type DrizzleTransaction,
   type TenantRepositoryFactory,
   tenantPredicate,
 } from "@sixthsummit/ship-drizzle";
+import { defineRealtimePublicationOutbox } from "@sixthsummit/ship-realtime";
+import type { RichTextDocument } from "@sixthsummit/ship-rich-text";
 import { defineStoragePurgeOutbox } from "@sixthsummit/ship-storage";
 // This file is the consumer-owned data-access boundary; raw operators do not escape it.
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
@@ -99,101 +85,49 @@ export interface PortfolioCapabilities {
   readonly portfolio: TenantRepositoryFactory<string, PortfolioRepository>;
 }
 
-export function createReportsOutbox(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): OutboxBackend {
-  return createDrizzleOutbox({ outbox: reportsOutbox, database, table: reportsOutboxTable });
-}
-
 /**
- * Cache purge intents share the outbox table: rows carry their outbox id, so
- * one table serves both the report notifications and the invalidations.
+ * Wires the entire PostgreSQL adapter surface (unit of work, five shared-table
+ * outboxes, idempotency, webhook events, jobs + advisory locks, attachment
+ * ledger, and mail ledger) through one `createShipPostgresStack` preset.
  */
-export function createCacheInvalidationOutbox(
+export function createCustomizedPostgresStack(
   database: NodePgDatabase<typeof portfolioSchema>,
-): OutboxBackend {
-  return createDrizzleOutbox({
-    outbox: cacheInvalidationOutbox,
+  options: { readonly jobPollIntervalMs?: number; readonly clock?: () => Date } = {},
+) {
+  return createShipPostgresStack({
     database,
-    table: reportsOutboxTable,
+    ...(options.clock ? { clock: options.clock } : {}),
+    unitOfWork: {
+      id: "database.portfolio",
+      create: (transaction) => ({ portfolio: createPortfolioRepository(transaction) }),
+    },
+    outbox: {
+      table: reportsOutboxTable,
+      outboxes: {
+        reports: reportsOutbox,
+        cache: cacheInvalidationOutbox,
+        realtime: defineRealtimePublicationOutbox(publishedChannels),
+        payments: paymentsOutbox,
+        storagePurge: defineStoragePurgeOutbox(),
+      },
+    },
+    idempotency: { table: idempotencyKeys },
+    webhooks: { table: webhookEventsTable },
+    jobs: {
+      table: jobRuns,
+      stateTable: jobState,
+      controlTable: jobControl,
+      ...(options.jobPollIntervalMs !== undefined
+        ? { pollIntervalMs: options.jobPollIntervalMs }
+        : {}),
+    },
+    storage: {
+      intents: storageIntents,
+      objects: storageObjects,
+      purges: storagePurges,
+    },
+    mail: { table: mailSendsTable },
   });
-}
-
-/** Realtime publication intents share the same table under their own outbox id. */
-export function createRealtimePublicationOutbox(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): OutboxBackend {
-  return createDrizzleOutbox({
-    outbox: defineRealtimePublicationOutbox(publishedChannels),
-    database,
-    table: reportsOutboxTable,
-  });
-}
-
-/** The payments outbox shares the framework outbox table; rows are partitioned by outbox id. */
-export function createPaymentsOutbox(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): OutboxBackend {
-  return createDrizzleOutbox({ outbox: paymentsOutbox, database, table: reportsOutboxTable });
-}
-
-export function createWebhookEventStore(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): WebhookEventStore {
-  return createDrizzleWebhookEventStore({
-    database,
-    table: webhookEventsTable,
-    outboxTable: reportsOutboxTable,
-    idempotencyTable: idempotencyKeys,
-  });
-}
-
-/**
- * The PostgreSQL job backend with the opt-in control table, so the ops
- * console can pause a job durably where every worker process sees it.
- */
-export function createJobBackend(
-  database: NodePgDatabase<typeof portfolioSchema>,
-  options: { readonly pollIntervalMs?: number; readonly clock?: () => Date } = {},
-): JobBackend & { readonly lockProvider: import("@sixthsummit/ship-core").LockProvider } {
-  return createDrizzleJobBackend({
-    database,
-    table: jobRuns,
-    stateTable: jobState,
-    controlTable: jobControl,
-    ...options,
-  });
-}
-
-/**
- * Object purge intents share the outbox table too; the purge ledger rows live
- * in the three storage tables included in the migrations.
- */
-export function createStoragePurgeOutbox(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): OutboxBackend {
-  return createDrizzleOutbox({
-    outbox: defineStoragePurgeOutbox(),
-    database,
-    table: reportsOutboxTable,
-  });
-}
-
-export function createAttachmentLedger(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): AttachmentLedger {
-  return createDrizzleAttachmentLedger({
-    database,
-    intents: storageIntents,
-    objects: storageObjects,
-    purges: storagePurges,
-  });
-}
-
-export function createIdempotencyStore(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): IdempotencyStore {
-  return createDrizzleIdempotencyStore({ database, table: idempotencyKeys });
 }
 
 /** The credential store over the seven package-owned auth tables. */
@@ -201,20 +135,6 @@ export function createCredentialStore(
   database: NodePgDatabase<typeof portfolioSchema>,
 ): CredentialStore {
   return createDrizzleCredentialStore({ database, tables: authTables });
-}
-
-export function createMailLedger(database: NodePgDatabase<typeof portfolioSchema>): MailLedger {
-  return createDrizzleMailLedger({ database, table: mailSendsTable });
-}
-
-export function createPortfolioUnitOfWork(
-  database: NodePgDatabase<typeof portfolioSchema>,
-): UnitOfWork<PortfolioCapabilities> {
-  return createDrizzleUnitOfWork({
-    id: "database.portfolio",
-    database,
-    create: (transaction) => ({ portfolio: createPortfolioRepository(transaction) }),
-  });
 }
 
 function createPortfolioRepository(

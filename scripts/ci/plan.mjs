@@ -8,7 +8,11 @@ export function classifyChanges(paths, full = false) {
     if (/^(docs\/|apps\/docs\/)/.test(file)) plan.apiDocs = true;
     else if (/^(angular\/docs\/|apps\/angular-docs\/)/.test(file)) plan.angularDocs = true;
     else if (/^\.changeset\/[^/]+\.md$/.test(file)) continue;
-    else if (/\.md$/.test(file) && !file.includes("/templates/")) {
+    else if (
+      /\.md$/.test(file) &&
+      !file.includes("/templates/") &&
+      !file.startsWith("packages/claude-plugin/")
+    ) {
       if (file.startsWith("angular/")) plan.angularDocs = true;
       else if (file.startsWith("packages/angular/")) plan.angular = true;
       else plan.apiDocs = true;
@@ -20,8 +24,7 @@ export function classifyChanges(paths, full = false) {
     ) {
       plan.api = true;
       plan.angular = true;
-    } else if (/^(packages\/|modules\/|libraries\/|fixtures\/|scripts\/edge-smoke\/)/.test(file))
-      plan.api = true;
+    } else if (/^(packages\/|fixtures\/|scripts\/edge-smoke\/)/.test(file)) plan.api = true;
     else
       Object.keys(plan).forEach((key) => {
         plan[key] = true;

@@ -125,10 +125,6 @@ describe("compileApp", () => {
           operations: ["accounts.count"],
           providers: ["accounts.repository"],
           exports: ["accounts.repository"],
-          channels: [],
-          attachments: [],
-          mailers: [],
-          richText: [],
         },
         {
           id: "platform",
@@ -136,10 +132,6 @@ describe("compileApp", () => {
           operations: [],
           providers: ["platform.clock"],
           exports: ["platform.clock"],
-          channels: [],
-          attachments: [],
-          mailers: [],
-          richText: [],
         },
       ],
       operations: [
@@ -154,7 +146,6 @@ describe("compileApp", () => {
           transaction: "none",
           dependencies: [{ name: "accounts", providerId: "accounts.repository" }],
           effects: [],
-          publishes: [],
         },
       ],
       providers: [
@@ -172,11 +163,6 @@ describe("compileApp", () => {
         },
       ],
       outboxes: [],
-      channels: [],
-      jobs: [],
-      attachments: [],
-      mailers: [],
-      richText: [],
     });
 
     const serialized = JSON.stringify(app.graph);
