@@ -39,10 +39,10 @@ the exports and behavior it owns:
   capability, adapter option, or deprecation.
 - **Patch:** restores documented behavior without changing the contract.
 
-The v4 compatibility distribution follows normal v4 SemVer. Breaking its
-contract-tier barrel or `/client` surface requires v5 after the deprecation
-window. Other legacy deep paths are reach-through and may change in a v4 minor,
-but migration notes must call out known consumers.
+The legacy v4 compatibility distribution was removed in v5 (see
+[ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)).
+Applications that still require legacy route-first APIs must stay pinned to
+the final v4 releases.
 
 Dependency majors are breaking when dependency types or runtime behavior cross
 the package's public boundary. Hono changes are owned by `ship-hono`; Drizzle

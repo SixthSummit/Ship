@@ -122,6 +122,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     run(["exec", "changeset", "version", "--snapshot", "alpha"]);
     run(["--filter", "ship-angular", "sync-version"]);
+    execFileSync(process.execPath, ["scripts/sync-claude-plugin-version.mjs"], {
+      stdio: "inherit",
+    });
     // Changesets emits Markdown that differs from Angular's enforced formatting.
     run([
       "--filter",

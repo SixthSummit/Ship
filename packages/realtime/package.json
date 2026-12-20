@@ -1,6 +1,6 @@
 {
   "name": "@sixthsummit/ship-realtime",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Declared realtime channels, presence, and transactional outbox publication extension for Ship applications",
   "type": "module",
   "main": "./lib/index.js",
