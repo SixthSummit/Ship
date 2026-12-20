@@ -24,6 +24,8 @@ export const SHIP_API_PACKAGE_DIRECTORIES = Object.freeze([
   "schema-lint",
   "storage",
   "console",
+  "mcp-server",
+  "claude-plugin",
 ]);
 
 const SHA256_PATTERN = /^sha256:[a-f0-9]{64}$/u;

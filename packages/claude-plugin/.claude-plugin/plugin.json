@@ -1,0 +1,14 @@
+{
+  "name": "ship",
+  "version": "0.1.0",
+  "description": "Evidence-driven workflows for ShipAPI operation-kernel applications using the five graph inspection MCP tools and ship-api CLI.",
+  "author": {
+    "name": "Sixth Summit"
+  },
+  "repository": "https://github.com/SixthSummit/Ship",
+  "license": "Apache-2.0",
+  "keywords": ["ship-api", "operation-kernel", "mcp", "claude-code"],
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills",
+  "commands": "./commands"
+}

@@ -37,6 +37,9 @@ describe("selective CI", () => {
   });
   it("does not mistake shipped templates or deleted code for documentation-only work", () => {
     expect(classifyChanges(["packages/cli/templates/operation/README.md"]).api).toBe(true);
+    expect(
+      classifyChanges(["packages/claude-plugin/skills/ship-operation-kernel/SKILL.md"]).api,
+    ).toBe(true);
     expect(classifyChanges(["packages/angular/templates/default/README.md"]).angular).toBe(true);
     expect(classifyChanges(["packages/drizzle/src/deleted.ts"]).api).toBe(true);
     expect(changedPaths("0".repeat(40)).full).toBe(true);

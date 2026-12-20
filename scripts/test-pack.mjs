@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { assertConsumerPinShape, assertSingleCopies } from "./installed-copies.mjs";
 import { SHIP_API_PACKAGE_DIRECTORIES } from "./release-candidate.mjs";
 
@@ -433,6 +434,154 @@ async function verifyGeneratedApplication(cliPath, artifacts) {
     generatedDirectory,
   );
   run("pnpm", ["run", "verify"], generatedDirectory);
+  await verifyPackedAgentTooling(generatedDirectory);
+}
+
+async function verifyPackedAgentTooling(generatedDirectory) {
+  const installedPluginDir = resolve(
+    consumerDirectory,
+    "node_modules/@sixthsummit/ship-claude-plugin",
+  );
+  const pluginSkill = await readFile(
+    resolve(installedPluginDir, "skills/ship-operation-kernel/SKILL.md"),
+    "utf8",
+  );
+  const scaffoldedSkill = await readFile(
+    resolve(generatedDirectory, ".claude/skills/ship-operation-kernel/SKILL.md"),
+    "utf8",
+  );
+  if (scaffoldedSkill !== pluginSkill) {
+    throw new Error("scaffolded SKILL.md does not match packed @sixthsummit/ship-claude-plugin");
+  }
+
+  const { validatePluginPackage } = await import(
+    pathToFileURL(resolve(installedPluginDir, "lib/index.js")).href
+  );
+  const validation = await validatePluginPackage(installedPluginDir);
+  if (!validation.ok) {
+    throw new Error(`packed Claude plugin validation failed: ${validation.errors.join("; ")}`);
+  }
+
+  const claudeProbe = spawnSync("claude", ["--version"], { encoding: "utf8" });
+  if (!claudeProbe.error && claudeProbe.status === 0) {
+    run("claude", ["plugin", "validate", "--strict", installedPluginDir], consumerDirectory);
+  }
+
+  const mcpBin = resolve(consumerDirectory, "node_modules/@sixthsummit/ship-mcp-server/lib/bin.js");
+  await verifyPackedMcpStdio(mcpBin, generatedDirectory);
+}
+
+async function verifyPackedMcpStdio(mcpBin, workspace) {
+  const child = spawn(process.execPath, [mcpBin, "--workspace", workspace], {
+    cwd: consumerDirectory,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let stderr = "";
+  let buffer = "";
+  const pending = new Map();
+  let nextId = 1;
+
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk.toString("utf8");
+  });
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk.toString("utf8");
+    let newlineIndex = buffer.indexOf("\n");
+    while (newlineIndex !== -1) {
+      const line = buffer.slice(0, newlineIndex).trim();
+      buffer = buffer.slice(newlineIndex + 1);
+      if (line.length > 0) {
+        const message = JSON.parse(line);
+        const handler = pending.get(message.id);
+        if (handler) {
+          pending.delete(message.id);
+          handler(message);
+        }
+      }
+      newlineIndex = buffer.indexOf("\n");
+    }
+  });
+
+  const request = (method, params = {}) => {
+    const id = nextId++;
+    return new Promise((resolveResponse, rejectResponse) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        rejectResponse(new Error(`packed MCP request ${method} timed out; stderr=${stderr}`));
+      }, 20_000);
+      pending.set(id, (message) => {
+        clearTimeout(timer);
+        if (message.error) {
+          rejectResponse(
+            new Error(`packed MCP ${method} failed: ${JSON.stringify(message.error)}`),
+          );
+          return;
+        }
+        resolveResponse(message.result);
+      });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  };
+  const callTool = async (name, args = {}) => {
+    const result = await request("tools/call", { name, arguments: args });
+    if (result.isError) {
+      throw new Error(`packed MCP tool ${name} returned error: ${JSON.stringify(result)}`);
+    }
+    return JSON.parse(result.content[0].text);
+  };
+
+  try {
+    await request("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "ship-pack-test", version: "1.0.0" },
+    });
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
+    );
+
+    const listed = await request("tools/list");
+    const names = listed.tools.map((tool) => tool.name).sort();
+    if (names.join(",") !== "affected,check_app,get_contract,inspect_node,list_operations") {
+      throw new Error(`unexpected packed MCP tools: ${names.join(", ")}`);
+    }
+
+    const check = await callTool("check_app");
+    const ops = await callTool("list_operations");
+    const opIds = ops.operations.map((op) => op.id);
+    const node = await callTool("inspect_node", {
+      kind: "operation",
+      id: "billing.create-invoice",
+    });
+    const impact = await callTool("affected", { kind: "module", id: "billing" });
+    const contract = await callTool("get_contract");
+    if (
+      !check.ok ||
+      check.errors.length !== 0 ||
+      !opIds.includes("system.health") ||
+      !opIds.includes("billing.list") ||
+      !opIds.includes("billing.create-invoice") ||
+      node.contract?.projected !== true ||
+      !impact.affected?.operations?.includes("billing.create-invoice") ||
+      contract.complete !== true ||
+      !/^sha256:[a-f0-9]{64}$/u.test(contract.fingerprint)
+    ) {
+      throw new Error("packed MCP server returned an invalid inspection payload");
+    }
+  } finally {
+    child.stdin.end();
+    await new Promise((resolveClose) => {
+      const killer = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolveClose();
+      }, 2_000);
+      killer.unref();
+      child.once("close", () => {
+        clearTimeout(killer);
+        resolveClose();
+      });
+    });
+  }
 }
 
 function runtimeFixture() {

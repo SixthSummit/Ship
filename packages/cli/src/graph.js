@@ -108,6 +108,18 @@ export async function loadApplication(options = {}) {
   }
 
   if (!("app" in loaded)) {
+    const defaultExport = loaded.default;
+    if (
+      isCompatibilityExport(defaultExport) ||
+      (isObject(defaultExport) && isCompatibilityExport(defaultExport.default))
+    ) {
+      throw cliError(
+        "SHIP_CLI_UNSUPPORTED_ARCHITECTURE",
+        `application module ${JSON.stringify(appPath)} exports a legacy route-first application, which is unsupported`,
+        "Migrate to the operation kernel and export the defineApp(...) result as `export const app = ...`.",
+        { path: appPath },
+      );
+    }
     throw cliError(
       "SHIP_CLI_APP_EXPORT_MISSING",
       `application module ${JSON.stringify(appPath)} has no named \`app\` export`,
@@ -177,7 +189,7 @@ const FRAMEWORK_PERMISSION_PREFIX = "ship.";
  * @param {string | undefined} moduleId
  * @returns {readonly Readonly<{permission: string, framework: boolean, operations: readonly string[]}>[]}
  */
-function projectPermissions(graph, moduleId) {
+export function projectPermissions(graph, moduleId) {
   /** @type {Map<string, Set<string>>} */
   const operationsByPermission = new Map();
   const collect = (access, operationId) => {
@@ -256,6 +268,14 @@ async function writeGraph(graph, target) {
   }
 }
 
+function isCompatibilityExport(value) {
+  return (
+    isObject(value) &&
+    ((typeof value.fetch === "function" && Array.isArray(value.routes)) ||
+      (typeof value.get === "function" && typeof value.fetch === "function"))
+  );
+}
+
 function assertCompiledApplication(value, path) {
   if (
     !isObject(value) ||
@@ -264,6 +284,14 @@ function assertCompiledApplication(value, path) {
     !isApplicationGraph(value.graph) ||
     value.id !== value.graph.appId
   ) {
+    if (isCompatibilityExport(value)) {
+      throw cliError(
+        "SHIP_CLI_UNSUPPORTED_ARCHITECTURE",
+        `named \`app\` export from ${JSON.stringify(path)} is a legacy route-first application, which is unsupported`,
+        "Migrate to the operation kernel and export the value returned by defineApp(...) or compileApp(...).",
+        { path },
+      );
+    }
     throw cliError(
       "SHIP_CLI_APP_EXPORT_INVALID",
       `named \`app\` export from ${JSON.stringify(path)} is not a compiled Ship application`,
@@ -284,24 +312,24 @@ function isApplicationGraph(value) {
   );
 }
 
-function readGraphChannels(graph) {
+export function readGraphChannels(graph) {
   const ext = graph.extensions?.["ship.realtime"];
   if (isObject(ext) && Array.isArray(ext.channels)) return ext.channels;
   return Array.isArray(graph.channels) ? graph.channels : [];
 }
 
-function readGraphJobs(graph) {
+export function readGraphJobs(graph) {
   const ext = graph.extensions?.["ship.jobs"];
   if (isObject(ext) && Array.isArray(ext.jobs)) return ext.jobs;
   return Array.isArray(graph.jobs) ? graph.jobs : [];
 }
 
-function readOperationCacheExt(operation) {
+export function readOperationCacheExt(operation) {
   const ext = operation.extensions?.["ship.cache"];
   return isObject(ext) ? ext : {};
 }
 
-function readOperationJobsExt(operation) {
+export function readOperationJobsExt(operation) {
   const ext = operation.extensions?.["ship.jobs"];
   if (Array.isArray(ext)) return ext;
   return Array.isArray(operation.job) ? operation.job : undefined;
@@ -318,7 +346,7 @@ function assertFormat(format) {
   }
 }
 
-function assertKind(kind) {
+export function assertKind(kind) {
   if (!GRAPH_KINDS.has(kind)) {
     throw cliError(
       "SHIP_CLI_GRAPH_KIND_INVALID",
@@ -329,7 +357,7 @@ function assertKind(kind) {
   }
 }
 
-function findNode(graph, kind, id) {
+export function findNode(graph, kind, id) {
   if (kind === "app") {
     if (id && id !== graph.appId) throw nodeNotFound(kind, id);
     return graph;
@@ -362,7 +390,7 @@ function nodeNotFound(kind, id) {
   );
 }
 
-function projectAffected(graph, kind, id) {
+export function projectAffected(graph, kind, id) {
   if (kind === "app") return allGraphIds(graph);
   if (kind === "operation" || kind === "job") {
     // Jobs are operations: the same bounded surface applies.
@@ -677,7 +705,7 @@ function definitionDiagnostic(cause) {
   };
 }
 
-function normalizeGraphError(cause) {
+export function normalizeGraphError(cause) {
   if (cause instanceof GraphCliError) return cause;
   if (hasApplicationDiagnostics(cause)) {
     return new GraphCliError(cause.diagnostics, GRAPH_CLI_EXIT.applicationInvalid, { cause });

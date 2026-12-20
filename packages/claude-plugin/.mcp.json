@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ship": {
+      "command": "npx",
+      "args": ["--no-install", "ship-mcp-server"]
+    }
+  }
+}

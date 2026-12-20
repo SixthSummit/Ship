@@ -13,7 +13,18 @@ export {
   GraphCliError,
   inspectApplication,
   loadApplication,
+  normalizeGraphError,
   runGraphCommand,
 } from "./graph.js";
+export {
+  DEFAULT_INSPECTION_LIMIT,
+  INSPECTION_SCHEMA_VERSION,
+  inspectAffected,
+  inspectCheckApp,
+  inspectContract,
+  inspectNode,
+  listOperations,
+  MAX_INSPECTION_LIMIT,
+} from "./inspect.js";
 export { checkRouteMigration, validateRouteMigration } from "./migration.js";
 export { createCli, registerApplicationCommands, runCli } from "./ship-api.js";

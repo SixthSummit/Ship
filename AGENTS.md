@@ -14,7 +14,9 @@ Use Node.js `24.24.0` (engines: `^22.24.0 || ^24.24.0 || >=26.15.1`) and the pin
 | `packages/hono` | `@sixthsummit/ship-hono` | HTTP transport declarations, bounded bodies, CORS, credentials, and Hono projection |
 | `packages/drizzle` | `@sixthsummit/ship-drizzle` | Transaction-scoped unit of work, `createShipPostgresStack`/`shipPostgresTables` presets, domain repositories, and explicit predicates |
 | `packages/contract` | `@sixthsummit/ship-contract` | Browser-safe structural client, manifest projection, codecs, and OpenAPI 3.1 |
-| `packages/cli` | `@sixthsummit/ship-cli` | `ship-api` scaffold (`create`, `add module`, `add operation`), graph check/inspect/affected, contract emission, and route migration accounting |
+| `packages/cli` | `@sixthsummit/ship-cli` | `ship-api` scaffold (`create`, `add module`, `add operation`), graph check/inspect/affected, shared inspection core (`./inspect`), contract emission, and route migration accounting |
+| `packages/mcp-server` | `@sixthsummit/ship-mcp-server` | Operation-kernel stdio MCP server exposing `check_app`, `list_operations`, `inspect_node`, `affected`, and `get_contract` (ADR-0020) |
+| `packages/claude-plugin` | `@sixthsummit/ship-claude-plugin` | Lean Claude Code plugin (one shared skill, four commands, `.mcp.json`, zero hooks) |
 | `packages/auth-firebase` | `@sixthsummit/ship-auth-firebase` | Optional Firebase credential and actor adapter |
 | `packages/auth-credentials` | `@sixthsummit/ship-auth-credentials` | First-party password/MFA/session credential auth module and actor provider |
 | `packages/cache-redis` | `@sixthsummit/ship-cache-redis` | Optional Redis backend and `createShipRedisStack` shared-client preset for declared read caching |

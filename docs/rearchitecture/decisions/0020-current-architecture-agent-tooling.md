@@ -1,6 +1,6 @@
 # ADR-0020: Replace compatibility agent tooling with operation-oriented tools
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-16
 - **Scope:** MCP server and Claude Code plugin; not removal of the framework compatibility distribution
 - **Related:** [ADR-0001](./0001-operation-centric-application-kernel.md), [ADR-0009](./0009-client-safe-contract-projections.md), [ADR-0012](./0012-v4-replacement-and-release-boundary.md)
@@ -114,3 +114,13 @@ Agents get useful access to architecture the framework actually implements witho
 - **Patch old prompts and retain the route server:** leaves the wrong application model and cannot expose non-HTTP operations or dependency structure.
 - **Build a large autonomous agent suite first:** duplicates orchestration before proving the underlying tools and repeats the gap between aspiration and execution.
 - **Expose only a static OpenAPI document:** useful for HTTP consumers, but insufficient for provider lifetimes, declared effects, non-HTTP operations, and internal application structure.
+
+## Implementation
+
+Implemented on the v5 line:
+
+- **Shared inspection core (`@sixthsummit/ship-cli/inspect`):** `inspectCheckApp`, `listOperations`, `inspectNode`, `inspectAffected`, and `inspectContract` reuse `packages/cli/src/graph.js` and reject route-first legacy exports with `SHIP_CLI_UNSUPPORTED_ARCHITECTURE`.
+- **Operation-kernel MCP server (`@sixthsummit/ship-mcp-server`):** exposes `check_app`, `list_operations`, `inspect_node`, `affected`, and `get_contract` over stdio with fresh per-call worker isolation, stdout separation, timeout, cancellation, and bounded output.
+- **Lean Claude Code plugin (`@sixthsummit/ship-claude-plugin`):** ships one shared skill (`skills/ship-operation-kernel/SKILL.md`), four evidence-driven commands (`/ship:understand`, `/ship:implement-feature`, `/ship:review`, `/ship:qa-brief`), `.mcp.json` wiring, and zero automatic hooks.
+- **Scaffolded skill:** `ship-api create` writes `.claude/skills/ship-operation-kernel/SKILL.md` verbatim into newly generated projects.
+- **Release boundary:** npm publication of `@sixthsummit/ship-mcp-server` and `@sixthsummit/ship-claude-plugin` runs through the protected release workflow; archives and stdio behavior are verified in `pnpm run test:pack`.
