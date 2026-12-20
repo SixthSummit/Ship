@@ -365,6 +365,30 @@ async function verifyCli(artifacts) {
   const emittedOpenApi = JSON.parse(
     await readFile(resolve(consumerDirectory, ".ship/openapi.json"), "utf8"),
   );
+  const compatPass = JSON.parse(
+    run(
+      process.execPath,
+      [cliPath, "compat", "--baseline", ".ship/contract.json", "--format", "json"],
+      consumerDirectory,
+      true,
+    ),
+  );
+  const breakingBaselinePath = resolve(consumerDirectory, "breaking-baseline.json");
+  await writeFile(
+    breakingBaselinePath,
+    `${JSON.stringify({
+      ...emittedContract,
+      operations: [
+        ...emittedContract.operations,
+        { ...emittedContract.operations[0], id: "packed.removed" },
+      ],
+    })}\n`,
+  );
+  const compatFail = spawnSync(
+    process.execPath,
+    [cliPath, "compat", "--baseline", breakingBaselinePath, "--format", "json"],
+    { cwd: consumerDirectory, encoding: "utf8", env: { ...process.env, CI: "true" } },
+  );
   if (
     emittedGraph.appId !== "packed-consumer" ||
     // The CLI reports the digest; the files store none so regenerations merge.
@@ -373,7 +397,10 @@ async function verifyCli(artifacts) {
     Object.hasOwn(emittedOpenApi, "x-ship-contract-fingerprint") ||
     emittedOpenApi["x-ship-app-id"] !== "packed-consumer" ||
     migrationResult.routes !== 1 ||
-    migrationResult.mapped !== 1
+    migrationResult.mapped !== 1 ||
+    compatPass.compatible !== true ||
+    compatFail.status !== 1 ||
+    !compatFail.stderr.includes("SHIP_COMPAT_OPERATION_REMOVED")
   ) {
     throw new Error("packed CLI emitted inconsistent graph or contract artifacts");
   }
@@ -587,6 +614,7 @@ async function verifyPackedMcpStdio(mcpBin, workspace) {
 function runtimeFixture() {
   return `import { firebaseBearerCredentials } from "@sixthsummit/ship-auth-firebase";
 import { createHttpOperationClient } from "@sixthsummit/ship-contract";
+import { checkContractCompatibility } from "@sixthsummit/ship-contract/compatibility";
 import { projectOpenApi } from "@sixthsummit/ship-contract/openapi";
 import { projectClientContract } from "@sixthsummit/ship-contract/project";
 import { contractSchema } from "@sixthsummit/ship-contract/schema";
@@ -634,6 +662,8 @@ const result = await executor.run("packed.read", {});
 const adapter = createHonoAdapter(application);
 const response = await adapter.request("/packed");
 const contract = projectClientContract(application);
+const compatSelf = checkContractCompatibility(contract, contract);
+const compatBreaking = checkContractCompatibility(contract, { ...contract, operations: [] });
 const openapi = projectOpenApi(application, { title: "Pack smoke", version: "1" });
 const client = createHttpOperationClient(contract, {
   baseUrl: "https://api.example.test",
@@ -655,6 +685,7 @@ if (
   !result.ok || result.data.ok !== true ||
   response.status !== 200 || !remote.ok || remote.data.ok !== true ||
   openapi["x-ship-app-id"] !== contract.appId || "fingerprint" in contract ||
+  !compatSelf.compatible || compatBreaking.compatible ||
   page.items[0]?.id !== "record-1" || credential?.token !== "packed-token" ||
   typeof isOtelDisabledByEnv !== "function" || !parity.passed ||
   recordedEffects.join(",") !== "packed.read,packed.read,packed.read,packed.read" ||
@@ -697,11 +728,14 @@ export const app = defineApp({ id: "packed-consumer", modules: [module] });
 function typecheckFixture() {
   return `import { type ClientContract, createHttpOperationClient } from "@sixthsummit/ship-contract";
 import type { ApplicationContractOf } from "@sixthsummit/ship-contract/application";
+import type { ContractCompatibilityReport } from "@sixthsummit/ship-contract/compatibility";
 import type { GraphCliDiagnostic } from "@sixthsummit/ship-cli/graph";
 import contract from "./.ship/contract.json" with { type: "json" };
 import type { app } from "./ship.config.js";
 
 const diagnostic: GraphCliDiagnostic = { code: "TEST", severity: "error", message: "test", hint: "test" };
+const compatReportShape: Pick<ContractCompatibilityReport, "compatible"> = { compatible: true };
+void compatReportShape;
 const client = createHttpOperationClient<ApplicationContractOf<typeof app>>(contract as ClientContract, { baseUrl: "https://api.example.test" });
 async function verify(): Promise<void> {
   const result = await client.call("packed.read", {});

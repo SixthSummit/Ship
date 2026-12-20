@@ -14,6 +14,11 @@
       "import": "./lib/index.js",
       "default": "./lib/index.js"
     },
+    "./compat": {
+      "types": "./lib/compat.d.ts",
+      "import": "./lib/compat.js",
+      "default": "./lib/compat.js"
+    },
     "./contract": {
       "types": "./lib/contract.d.ts",
       "import": "./lib/contract.js",

@@ -5,10 +5,11 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 export async function runJointBrowser(root) {
   root = await fs.realpath(root);
-  const { startFixture } = await import(
+  const { startAdditiveV2Fixture, startFixture } = await import(
     pathToFileURL(path.join(root, 'node_modules/@sixthsummit/ship-api-conformance-server/index.js'))
   );
   const fixture = await startFixture();
+  const v2Fixture = await startAdditiveV2Fixture();
   let vite, browser;
   try {
     await fs.writeFile(
@@ -19,7 +20,10 @@ export async function runJointBrowser(root) {
       root,
       configFile: false,
       logLevel: 'error',
-      define: { __FIXTURE_ORIGIN__: JSON.stringify(fixture.origin) },
+      define: {
+        __FIXTURE_ORIGIN__: JSON.stringify(fixture.origin),
+        __V2_ADDITIVE_FIXTURE_ORIGIN__: JSON.stringify(v2Fixture.origin),
+      },
       server: { host: '127.0.0.1', port: 0 },
     });
     await vite.listen();
@@ -44,5 +48,6 @@ export async function runJointBrowser(root) {
     await browser?.close();
     await vite?.close();
     await fixture.close();
+    await v2Fixture.close();
   }
 }

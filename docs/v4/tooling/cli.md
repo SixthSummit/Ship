@@ -119,7 +119,21 @@ and other clients consume the client-safe manifest; API documentation and
 external integrations consume the OpenAPI 3.1 projection. To verify committed
 artifacts in CI, run the command and `git diff --exit-code -- .ship/`.
 
-The `check`, `inspect`, `affected`, and `contract` implementations are also
+### `compat` — verify staggered-deployment compatibility
+
+```sh
+ship-api compat \
+  --baseline .ship/baseline-contract.json \
+  [--candidate .ship/contract.json] \
+  [--app ship.config.ts] \
+  [--format human|json]
+```
+
+Checks whether clients compiled against `--baseline` can safely call a server described by `--candidate` (or projected directly from `--app` when `--candidate` is omitted). Uses `checkContractCompatibility()` from `@sixthsummit/ship-contract/compatibility` and reports structured `SHIP_COMPAT_*` diagnostics.
+
+Exit `0` means the candidate is identical or strictly additive, exit `1` means one or more breaking changes were detected, and exit `2` means an input file or application module was missing or malformed. Programmatic callers can import `checkContractCompat` from `@sixthsummit/ship-cli/compat`.
+
+The `check`, `inspect`, `affected`, `contract`, and `compat` implementations are also
 available programmatically from `@sixthsummit/ship-cli`. The shared inspection
 core powering both the CLI and `@sixthsummit/ship-mcp-server` is exported from
 `@sixthsummit/ship-cli/inspect` (`inspectCheckApp`, `listOperations`,

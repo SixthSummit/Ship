@@ -21,6 +21,11 @@
       "import": "./lib/client.js",
       "default": "./lib/client.js"
     },
+    "./compatibility": {
+      "types": "./lib/compatibility.d.ts",
+      "import": "./lib/compatibility.js",
+      "default": "./lib/compatibility.js"
+    },
     "./manifest": {
       "types": "./lib/manifest.d.ts",
       "import": "./lib/manifest.js",

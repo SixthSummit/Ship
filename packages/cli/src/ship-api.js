@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { addModule, addOperation } from "./add.js";
+import { checkContractCompat } from "./compat.js";
 import { generateContractArtifacts } from "./contract.js";
 import { createOperationProject, loadScaffoldReleaseManifest } from "./create.js";
 import {
@@ -210,6 +211,31 @@ export function registerApplicationCommands(program, options = {}) {
             includeServerMetadata: options.includeServerMetadata === true,
           }),
         options,
+      );
+    });
+
+  program
+    .command("compat")
+    .description(
+      "Check a candidate contract or application for breaking changes against a baseline contract",
+    )
+    .requiredOption("-b, --baseline <path>", "Baseline client contract JSON path")
+    .option(
+      "-c, --candidate <path>",
+      "Candidate client contract JSON path (defaults to projecting --app)",
+    )
+    .option("-a, --app <path>", "Application module with a named `app` export", "ship.config.ts")
+    .option("--format <format>", "Output format: human or json", "human")
+    .action(async (commandOptions) => {
+      process.exitCode = await runGraphCommand(
+        () =>
+          checkContractCompat({
+            cwd: options.cwd,
+            baseline: commandOptions.baseline,
+            candidate: commandOptions.candidate,
+            appPath: commandOptions.app,
+          }),
+        commandOptions,
       );
     });
 

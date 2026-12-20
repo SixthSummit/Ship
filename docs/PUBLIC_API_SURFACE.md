@@ -46,8 +46,9 @@ construction. It does not own universal CRUD or consumer schemas.
 
 The default entry and `/client` and `/manifest` paths are browser-safe. They own
 the structural operation client, client result/error/metadata types, and the
-portable manifest shape. Backend-only `/application`, `/project`, `/openapi`,
-and `/schema` paths own graph-to-contract projection.
+portable manifest shape. `/compatibility` is a pure, zero-dependency checker for
+staggered-deployment compatibility. Backend-only `/application`, `/project`,
+`/openapi`, and `/schema` paths own graph-to-contract projection.
 
 ### Optional adapters and tools
 
@@ -58,7 +59,8 @@ and `/schema` paths own graph-to-contract projection.
 - `@sixthsummit/ship-testing` owns parity fixtures and disposable real-PostgreSQL
   support and is a development dependency only.
 - `@sixthsummit/ship-cli` owns deterministic graph checks, inspection, affected
-  surfaces, contract emission, and legacy-route migration accounting.
+  surfaces, contract emission, staggered-deployment `compat` checks, and
+  legacy-route migration accounting.
 
 ## 3. Operation and graph contract
 
