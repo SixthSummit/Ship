@@ -527,6 +527,13 @@ describe("createRealtimeGateway lifecycle", () => {
         redis: hub.transport(),
       }),
     ).toThrowError(expect.objectContaining({ code: "SHIP_REALTIME_CHANNEL_INVALID" }));
+    expect(() =>
+      createRealtimeGateway({
+        channels: undefined as never,
+        auth: { credentials, actors },
+        redis: hub.transport(),
+      }),
+    ).toThrowError(expect.objectContaining({ code: "SHIP_REALTIME_CHANNEL_INVALID" }));
   });
 
   it("disconnects clients when closed and reuses a provided server", async () => {

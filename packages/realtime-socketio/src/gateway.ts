@@ -550,7 +550,9 @@ function assertGatewayOptions(options: CreateRealtimeGatewayOptions<unknown>): v
   }
   if (
     !Array.isArray(options.channels) &&
-    Reflect.get(options.channels, "kind") !== "ship.application"
+    (typeof options.channels !== "object" ||
+      options.channels === null ||
+      Reflect.get(options.channels, "kind") !== "ship.application")
   ) {
     throw new RealtimeError(
       "SHIP_REALTIME_CHANNEL_INVALID",

@@ -21,11 +21,11 @@ import {
   type MailLedger,
   type MailProvider,
   mailExtension,
-  mailLedgerConformance,
   mailLedgerDependency,
   mailProviderDependency,
   moduleMailers,
 } from "@sixthsummit/ship-mail";
+import { mailLedgerConformance } from "@sixthsummit/ship-mail/conformance";
 import { createInMemoryJobBackend, runJobOnce } from "@sixthsummit/ship-testing/jobs";
 import { type PostgresTestDb, setupPostgresTestDb } from "@sixthsummit/ship-testing/postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";

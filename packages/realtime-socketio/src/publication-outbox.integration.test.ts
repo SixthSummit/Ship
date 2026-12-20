@@ -134,7 +134,7 @@ function application() {
     extensions: moduleChannels([feed]),
   });
   const realtime = defineRealtimePublicationModule({
-    extensions: moduleChannels([feed]),
+    channels: [feed],
     realtime: publisher,
     outbox: createDrizzleOutbox({
       outbox: defineRealtimePublicationOutbox([feed]),
@@ -201,7 +201,7 @@ describe("transactional publication through the outbox", () => {
     ]);
     redisUrl = `redis://${redis.getHost()}:${redis.getMappedPort(6379)}`;
     gateway = createRealtimeGateway({
-      extensions: moduleChannels([feed]),
+      channels: [feed],
       auth: { credentials, actors },
       redis: { url: redisUrl },
       tenantScopes,
