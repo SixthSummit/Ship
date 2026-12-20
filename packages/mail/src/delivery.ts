@@ -1,38 +1,40 @@
-import type {
-  AnyMailer,
-  InferSchemaInput,
-  JobEnqueueDependencyToken,
-  JobEnqueueOptions,
-  JobEnqueuer,
-  JobRetention,
-  JobRetry,
-  MailEnvelope,
-  MailInterceptor,
-  MailLedger,
-  MailProvider,
-  MailSendRecord,
-  RuntimeSchema,
-} from "@sixthsummit/ship-core";
+import type { InferSchemaInput, RuntimeSchema } from "@sixthsummit/ship-core";
 import {
-  adaptedJobDependency,
   arraySchema,
-  defineJob,
-  isMailAddress,
-  isMailer,
-  isMailInterceptor,
   jsonValueSchema,
-  MailRenderError,
-  mailLedgerDependency,
-  mailProviderDependency,
   objectSchema,
   operationError,
   operationFailure,
   optionalSchema,
   recordSchema,
-  renderMailMessage,
   stringSchema,
-  validateMailPayload,
 } from "@sixthsummit/ship-core";
+import type {
+  JobEnqueueDependencyToken,
+  JobEnqueueOptions,
+  JobEnqueuer,
+  JobRetention,
+  JobRetry,
+} from "@sixthsummit/ship-jobs";
+import { adaptedJobDependency, defineJob } from "@sixthsummit/ship-jobs";
+import type {
+  AnyMailer,
+  MailEnvelope,
+  MailInterceptor,
+  MailLedger,
+  MailProvider,
+  MailSendRecord,
+} from "./mail.js";
+import {
+  isMailAddress,
+  isMailer,
+  isMailInterceptor,
+  MailRenderError,
+  mailLedgerDependency,
+  mailProviderDependency,
+  renderMailMessage,
+  validateMailPayload,
+} from "./mail.js";
 
 const JOB_ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/u;
 const IDEMPOTENCY_KEY_PATTERN = /^[^\s]{1,200}$/u;

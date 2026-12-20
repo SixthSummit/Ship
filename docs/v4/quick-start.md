@@ -134,6 +134,4 @@ if (result.ok) console.log(result.data.service);
 ```
 
 See [Typed operation client](cross-framework/typed-client.md) for result and
-metadata semantics. The current route-first `@sixthsummit/ship-api` scaffold and
-`hc<typeof app>()` client remain supported compatibility surfaces during the v4
-migration window; they are not the starting point for a new operation app.
+metadata semantics.

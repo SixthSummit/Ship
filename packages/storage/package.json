@@ -51,18 +51,24 @@
     "test:coverage": "vitest run --root ../.. packages/storage/src --exclude '**/*.integration.test.ts' --coverage"
   },
   "peerDependencies": {
+    "@sixthsummit/ship-cache": "workspace:^",
     "@sixthsummit/ship-core": "workspace:^",
-    "@sixthsummit/ship-hono": "workspace:^"
+    "@sixthsummit/ship-hono": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^"
   },
   "peerDependenciesMeta": {
+    "@sixthsummit/ship-cache": {
+      "optional": true
+    },
     "@sixthsummit/ship-hono": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
-    "@sixthsummit/ship-drizzle": "workspace:^",
     "@sixthsummit/ship-hono": "workspace:*",
+    "@sixthsummit/ship-jobs": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "@types/pg": "^8.15.6",
     "drizzle-orm": "^0.45.2",
@@ -70,7 +76,7 @@
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=22.23.4"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

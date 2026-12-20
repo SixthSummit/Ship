@@ -1,4 +1,5 @@
 import { dependency } from "@sixthsummit/ship-core";
+import { readMailGraph, readModuleMailers } from "@sixthsummit/ship-mail";
 import { describe, expect, it } from "vitest";
 import {
   createFixture,
@@ -46,9 +47,9 @@ describe("defineCredentialAuthModule", () => {
       "auth.totp.verify",
       "auth.recovery.consume",
     ]);
-    expect(fixture.auth.mailers.map((mailer) => mailer.id)).toEqual(["auth.mailer"]);
+    expect(readModuleMailers(fixture.auth).map((mailer) => mailer.id)).toEqual(["auth.mailer"]);
     expect(fixture.app.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
-    expect(fixture.app.graph.mailers.map((mailer) => mailer.id)).toContain("auth.mailer");
+    expect(readMailGraph(fixture.app.graph).map((mailer) => mailer.id)).toContain("auth.mailer");
   });
 
   it("validates its options at definition time", () => {

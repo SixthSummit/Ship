@@ -3,7 +3,7 @@ import type {
   JobExecutionOutcome,
   JobRunExecution,
   JobRuntimeDeclaration,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-jobs";
 
 /** The minimal test-runner surface the conformance suite needs (Vitest satisfies it). */
 export interface ConformanceTestApi {

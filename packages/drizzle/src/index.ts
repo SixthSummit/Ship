@@ -58,6 +58,21 @@ export { defineRepositoryProjections } from "./projections.js";
 export type { DrizzleRepositoryErrorCode } from "./repository-error.js";
 export { DrizzleRepositoryError } from "./repository-error.js";
 export type {
+  ShipPostgresClosable,
+  ShipPostgresIdempotencyOption,
+  ShipPostgresJobsOption,
+  ShipPostgresMailOption,
+  ShipPostgresOutboxOption,
+  ShipPostgresStack,
+  ShipPostgresStackOptions,
+  ShipPostgresStorageOption,
+  ShipPostgresTables,
+  ShipPostgresTablesOptions,
+  ShipPostgresUnitOfWorkOption,
+  ShipPostgresWebhooksOption,
+} from "./stack.js";
+export { createShipPostgresStack, shipPostgresTables } from "./stack.js";
+export type {
   DrizzleAttachmentLedger,
   DrizzleAttachmentLedgerDefinition,
   ShipStorageIntentsTable,

@@ -1,16 +1,35 @@
-import type { AnyJob, InferSchemaOutput, JobEnqueueOptions } from "@sixthsummit/ship-core";
 import {
   booleanSchema,
   defineOperation,
-  isJob,
-  jobBackendDependency,
+  extensionDependency,
+  type InferSchemaOutput,
   jsonValueSchema,
   objectSchema,
   operationError,
   operationFailure,
-  registerJobTriggerOperation,
   stringSchema,
 } from "@sixthsummit/ship-core";
+import type { AnyJob, JobBackend, JobEnqueueOptions } from "@sixthsummit/ship-jobs";
+
+const JOBS_EXTENSION_ID = "ship.jobs";
+const JOB_BACKEND_ID = "ship.jobs";
+
+function isJobLike(value: unknown): value is AnyJob {
+  if (typeof value !== "object" || value === null) return false;
+  if (Reflect.get(value, "kind") !== "ship.operation") return false;
+  if (typeof Reflect.get(value, "id") !== "string") return false;
+  const job = Reflect.get(value, "job");
+  return typeof job === "object" && job !== null && typeof Reflect.get(job, "trigger") === "object";
+}
+
+function jobBackendToken() {
+  return extensionDependency<JobBackend>({
+    id: JOB_BACKEND_ID,
+    extensionId: JOBS_EXTENSION_ID,
+    role: "backend",
+  });
+}
+
 import { type HttpJsonBodyPolicy, http } from "./transport.js";
 
 const PATH_PATTERN = /^\/[A-Za-z0-9._~\-/]*$/u;
@@ -102,7 +121,7 @@ export function httpJobTrigger<TJob extends AnyJob>(
   job: TJob,
   options: HttpJobTriggerOptions<InferSchemaOutput<TJob["input"]["payload"]>> = {},
 ) {
-  if (!isJob(job)) {
+  if (!isJobLike(job)) {
     throw new HttpJobTriggerError(
       "SHIP_HONO_JOB_TRIGGER_JOB_INVALID",
       "httpJobTrigger requires a job created by defineJob()",
@@ -133,7 +152,10 @@ export function httpJobTrigger<TJob extends AnyJob>(
     errors: [jobQueueFull],
     access: trigger.access,
     transaction: "none",
-    dependencies: { jobs: jobBackendDependency() },
+    dependencies: { jobs: jobBackendToken() },
+    extensions: Object.freeze({
+      [JOBS_EXTENSION_ID]: Object.freeze({ role: "trigger" as const, jobId: job.id }),
+    }),
     handler: async ({ input, services }) => {
       const enqueueOptions: JobEnqueueOptions = {
         ...(dedupeKey ? { dedupeKey: dedupeKey(input.body as never) } : {}),
@@ -144,7 +166,6 @@ export function httpJobTrigger<TJob extends AnyJob>(
       return { accepted: true, runId: result.runId, deduplicated: result.deduplicated };
     },
   });
-  registerJobTriggerOperation(operation, job);
   return operation;
 }
 
@@ -164,7 +185,7 @@ export function httpJobResultTrigger<TJob extends AnyJob>(
     readonly timeoutMs: number;
   },
 ) {
-  if (!isJob(job)) {
+  if (!isJobLike(job)) {
     throw new HttpJobTriggerError(
       "SHIP_HONO_JOB_TRIGGER_JOB_INVALID",
       "httpJobResultTrigger requires a job created by defineJob()",
@@ -209,7 +230,10 @@ export function httpJobResultTrigger<TJob extends AnyJob>(
     ],
     access: trigger.access,
     transaction: "none",
-    dependencies: { jobs: jobBackendDependency() },
+    dependencies: { jobs: jobBackendToken() },
+    extensions: Object.freeze({
+      [JOBS_EXTENSION_ID]: Object.freeze({ role: "trigger" as const, jobId: job.id }),
+    }),
     handler: async ({ input, services }) => {
       // Check before enqueueing; an unsupported backend must not orphan a run.
       if (!services.jobs.waitForResult) throw operationFailure(jobResultUnavailable);
@@ -243,7 +267,6 @@ export function httpJobResultTrigger<TJob extends AnyJob>(
       return observed.data;
     },
   });
-  registerJobTriggerOperation(operation, job);
   return operation;
 }
 

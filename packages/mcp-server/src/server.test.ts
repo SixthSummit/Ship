@@ -1,318 +1,471 @@
-/**
- * End-to-end test for the MCP server's tool surface — drives the
- * real `McpServer` lifecycle via the SDK's `InMemoryTransport`.
- *
- * V4_STATUS G4 slice 2. Per-tool tests already exist
- * (listRoutes / describeRoute / findRouteCollisions / executeRoute);
- * this layer verifies that:
- *
- *   1. `buildServer({ client })` registers all four tools and they
- *      surface via `client.listTools()` with the right names.
- *   2. Each tool's `inputSchema` validates correctly — wrong-shape
- *      inputs come back as MCP errors, not runtime crashes.
- *   3. The tools' return-shape (text content with JSON body) matches
- *      what Claude Code expects to read.
- *
- * Uses `InMemoryTransport.createLinkedPair()` — same machinery as
- * the SDK's own integration tests. No child processes, no stdio,
- * no flake from process startup.
- */
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { readFileSync } from "node:fs";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { describe, expect, it } from "vitest";
-import { StaticRegistryClient } from "./registryClient.js";
-import { buildServer, PACKAGE_VERSION } from "./server.js";
-import type { RouteEntry, RoutesDump } from "./types.js";
+const sourceDir = dirname(fileURLToPath(import.meta.url));
+const packageDir = resolve(sourceDir, "..");
+const packageNodeModules = resolve(packageDir, "node_modules");
+const compiledBin = resolve(packageDir, "lib/bin.js");
+const sourceBin = resolve(sourceDir, "bin.ts");
 
-const SAMPLE_ROUTES: RouteEntry[] = [
-  {
-    method: "GET",
-    path: "/me",
-    module: "accounts",
-    auth: { required: true, provider: "fake-firebase" },
-    permissions: ["me:read"],
-    schemas: {},
-    tags: [],
-  },
-  {
-    method: "POST",
-    path: "/accounts",
-    module: "accounts",
-    auth: { required: true, provider: "fake-firebase" },
-    permissions: ["accounts:create"],
-    schemas: {
-      json: {
-        type: "object",
-        properties: {
-          email: { type: "string", format: "email" },
-          name: { type: "string", minLength: 1 },
-        },
-        required: ["email", "name"],
-        additionalProperties: false,
-      },
-    },
-    tags: [],
-  },
-];
-
-const SAMPLE_DUMP: RoutesDump = {
-  generatedAt: new Date("2025-06-01T00:00:00Z").toISOString(),
-  routes: SAMPLE_ROUTES,
-};
-
-async function buildLinkedClient(): Promise<{
-  client: Client;
-  cleanup: () => Promise<void>;
-}> {
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = buildServer({
-    client: new StaticRegistryClient(SAMPLE_DUMP),
-  });
-  await server.connect(serverTransport);
-
-  const client = new Client({ name: "test-client", version: "0.0.0" }, { capabilities: {} });
-  await client.connect(clientTransport);
-
-  return {
-    client,
-    cleanup: async () => {
-      await client.close().catch(() => undefined);
-      await server.close().catch(() => undefined);
-    },
-  };
+function serverLaunchArgs(workspace: string, extraArgs: readonly string[] = []): string[] {
+  if (existsSync(compiledBin)) {
+    return [compiledBin, "--workspace", workspace, ...extraArgs];
+  }
+  return ["--import", "tsx/esm", sourceBin, "--workspace", workspace, ...extraArgs];
 }
 
-describe("MCP server — end-to-end (in-memory transport)", () => {
-  it("advertises the package's own version by default", async () => {
-    const { client, cleanup } = await buildLinkedClient();
-    try {
-      const manifest = JSON.parse(
-        readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-      ) as { version: string };
-      expect(PACKAGE_VERSION).toBe(manifest.version);
-      expect(client.getServerVersion()).toEqual({
-        name: "ship-api-mcp-server",
-        version: manifest.version,
-      });
-    } finally {
-      await cleanup();
-    }
+async function connectClient(workspace: string, extraArgs: readonly string[] = []) {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: serverLaunchArgs(workspace, extraArgs),
+    cwd: packageDir,
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "ship-mcp-test-client", version: "1.0.0" });
+  await client.connect(transport);
+  return { client, transport };
+}
+
+function parseTextJson(result: { content?: unknown[]; isError?: boolean }) {
+  const first = result.content?.[0] as { type: string; text: string } | undefined;
+  expect(first?.type).toBe("text");
+  return JSON.parse(first?.text ?? "{}");
+}
+
+async function writeRichWorkspace(workspace: string, versionLabel = "v1"): Promise<void> {
+  await symlink(packageNodeModules, resolve(workspace, "node_modules"), "dir").catch(
+    () => undefined,
+  );
+
+  // 3-hop transitive chain: ship.config.ts -> module.ts -> operation.ts -> schema.ts
+  await writeFile(
+    resolve(workspace, "schema.ts"),
+    `import { z } from "zod";
+export const itemOutputSchema = z.object({
+  id: z.string(),
+  version: z.literal(${JSON.stringify(versionLabel)}),
+});
+`,
+  );
+
+  await writeFile(
+    resolve(workspace, "operation.ts"),
+    `import { cacheOperation } from "@sixthsummit/ship-cache";
+import { defineOperation, publicAccess } from "@sixthsummit/ship-core";
+import { http } from "@sixthsummit/ship-hono";
+import { operationPublishes } from "@sixthsummit/ship-realtime";
+import { z } from "zod";
+import { itemOutputSchema } from "./schema.js";
+export function buildOperations(clock: any, cacheToken: any, uow: any, activity: any) {
+  const listItems = defineOperation({
+    id: "items.list",
+    transport: http.get("/items"),
+    input: {},
+    output: { 200: z.object({ items: z.array(itemOutputSchema) }) },
+    successStatus: 200,
+    errors: [],
+    access: publicAccess(),
+    transaction: "read",
+    dependencies: { clock, cache: cacheToken, uow },
+    extensions: cacheOperation({ cache: { scope: "public", ttlMs: 30_000, tags: ["items"] } }),
+    handler: async () => ({ items: [] }),
+  });
+  const renameItem = defineOperation({
+    id: "items.rename",
+    transport: http.patch("/items/:id"),
+    input: { params: z.object({ id: z.string() }), body: z.object({ name: z.string() }) },
+    output: { 200: itemOutputSchema },
+    successStatus: 200,
+    errors: [],
+    access: publicAccess(),
+    transaction: "write",
+    dependencies: { cache: cacheToken, uow },
+    extensions: cacheOperation({ invalidates: ["items"] }),
+    handler: async ({ input }) => ({ id: input.params.id, version: ${JSON.stringify(versionLabel)} }),
+  });
+  const auditInternal = defineOperation({
+    id: "items.audit",
+    input: { body: z.object({ note: z.string() }) },
+    output: { 200: z.object({ ok: z.literal(true) }) },
+    successStatus: 200,
+    errors: [],
+    access: publicAccess(),
+    transaction: "none",
+    dependencies: { activity: activity.publication },
+    extensions: operationPublishes([activity]),
+    handler: async () => ({ ok: true as const }),
+  });
+  const webhookBase = http.post("/webhooks/inbound");
+  const inboundWebhook = defineOperation({
+    id: "items.webhook",
+    transport: {
+      ...webhookBase,
+      metadata: { ...webhookBase.metadata, webhook: { provider: "synthetic", signatureHeader: "x-sig" } },
+    },
+    input: {},
+    output: { 200: z.object({ accepted: z.literal(true) }) },
+    successStatus: 200,
+    errors: [],
+    access: publicAccess(),
+    transaction: "none",
+    dependencies: {},
+    handler: async () => ({ accepted: true as const }),
+  });
+  return { listItems, renameItem, auditInternal, inboundWebhook };
+}
+`,
+  );
+
+  await writeFile(
+    resolve(workspace, "module.ts"),
+    `import { cacheBackendDependency, defineCacheInvalidationModule } from "@sixthsummit/ship-cache";
+import { defineModule, defineProvider, dependency, unitOfWorkDependency, valueProvider } from "@sixthsummit/ship-core";
+import { defineJob, jobBackendDependency, lockProviderDependency } from "@sixthsummit/ship-jobs";
+import { channelPublisherProvider, defineChannel, moduleChannels } from "@sixthsummit/ship-realtime";
+import { z } from "zod";
+import { buildOperations } from "./operation.js";
+
+console.log("noisy-import-must-not-break-stdio");
+
+const clock = dependency("platform.clock");
+const uow = unitOfWorkDependency("platform.uow");
+const cacheToken = cacheBackendDependency("items.cache");
+const activity = defineChannel({ id: "items.activity", scope: "actor", payload: z.object({ id: z.string() }) });
+const syncJob = defineJob({
+  id: "items.sync",
+  input: z.object({}),
+  trigger: { kind: "enqueue" },
+  concurrency: { mode: "single-runner", reason: "fixture" },
+  retry: { attempts: 1, backoff: { initialMs: 10 } },
+  transaction: "none",
+  dependencies: {},
+  handler: async () => undefined,
+});
+const cacheBackend = {
+  kind: "ship.cache-backend",
+  id: "noop",
+  get: async () => undefined,
+  set: async () => undefined,
+  delByTag: async () => 0,
+  health: async () => ({ ok: true, adapter: "noop" }),
+  close: async () => undefined,
+};
+const outboxBackend = {
+  kind: "ship.outbox-backend",
+  id: "noop",
+  record: async () => ({ id: "evt-1" }),
+  claim: async () => [],
+  complete: async () => undefined,
+  fail: async () => undefined,
+  listDeadLettered: async () => [],
+  replay: async () => undefined,
+  cleanup: async () => ({ completedDeleted: 0, deadLetteredDeleted: 0 }),
+};
+const jobBackend = {
+  kind: "ship.job-backend",
+  adapter: "noop",
+  concurrencyBudget: { maxInFlight: 1, maxQueueDepth: 1 },
+  attach: () => undefined,
+  enqueue: async () => ({ accepted: true, runId: "1", deduplicated: false }),
+  schedule: async () => undefined,
+  unschedule: async () => undefined,
+  startWorkers: async () => 0,
+  quit: async () => undefined,
+  health: async () => ({ jobs: [] }),
+  listFailed: async () => [],
+  retry: async () => undefined,
+  discard: async () => undefined,
+  cleanup: async () => ({ completedDeleted: 0, deadLetteredDeleted: 0 }),
+};
+const lockBackend = {
+  kind: "ship.lock-provider",
+  acquire: async (jobId: string, key: string, ttlMs: number) => ({ jobId, key, token: "t", expiresAt: new Date(Date.now() + ttlMs) }),
+  release: async () => undefined,
+};
+export const platformModule = defineModule({
+  id: "platform",
+  providers: [
+    defineProvider({
+      token: clock,
+      dependencies: {},
+      lifetime: "singleton",
+      create: () => {
+        throw new Error("provider create must never run during inspection");
+      },
+    }),
+    valueProvider(uow, { kind: "ship.unit-of-work", id: "noop", run: async (_mode: string, work: any) => work({}) }),
+    valueProvider(jobBackendDependency(), jobBackend),
+    valueProvider(lockProviderDependency(), lockBackend),
+  ],
+  operations: [],
+  imports: [],
+  exports: [clock, uow, jobBackendDependency()],
+});
+export const cacheModule = defineCacheInvalidationModule({
+  cache: cacheBackend,
+  outbox: outboxBackend,
+  backend: cacheToken,
+});
+const { listItems, renameItem, auditInternal, inboundWebhook } = buildOperations(clock, cacheToken, uow, activity);
+export const itemsModule = defineModule({
+  id: "items",
+  imports: ["platform", "ship-cache"],
+  operations: [listItems, renameItem, auditInternal, inboundWebhook, syncJob],
+  providers: [
+    channelPublisherProvider(activity, {
+      kind: "ship.realtime-backend",
+      id: "noop",
+      publish: async () => undefined,
+      health: async () => ({ ok: true, adapter: "noop" }),
+      close: async () => undefined,
+    }),
+  ],
+  exports: [],
+  extensions: moduleChannels([activity]),
+});
+`,
+  );
+
+  await writeFile(
+    resolve(workspace, "ship.config.ts"),
+    `import { cacheExtension } from "@sixthsummit/ship-cache";
+import { defineApp } from "@sixthsummit/ship-core";
+import { jobsExtension } from "@sixthsummit/ship-jobs";
+import { realtimeExtension } from "@sixthsummit/ship-realtime";
+import { cacheModule, itemsModule, platformModule } from "./module.js";
+
+export const app = defineApp({
+  id: "mcp-rich-app",
+  modules: [platformModule, cacheModule, itemsModule],
+  extensions: [
+    cacheExtension(),
+    realtimeExtension(),
+    jobsExtension({ workers: { mode: "worker", budget: 2 } }),
+  ],
+});
+`,
+  );
+  void pathToFileURL;
+}
+
+describe("ship-mcp-server stdio integration", () => {
+  let workspace: string;
+
+  beforeEach(async () => {
+    workspace = await mkdtemp(resolve(tmpdir(), "ship-mcp-stdio-"));
   });
 
-  it("listTools surfaces all four tools registered by buildServer", async () => {
-    const { client, cleanup } = await buildLinkedClient();
+  afterEach(async () => {
+    await rm(workspace, { recursive: true, force: true });
+  });
+
+  it("exposes exactly 5 read-only tools, inspects a rich graph without instantiating providers, and handles stdout noise", async () => {
+    await writeRichWorkspace(workspace, "v1");
+    const { client, transport } = await connectClient(workspace);
     try {
-      const result = await client.listTools();
-      const names = result.tools.map((t) => t.name).sort();
-      expect(names).toEqual([
-        "describe_route",
-        "execute_route",
-        "find_route_collisions",
-        "list_routes",
+      const listed = await client.listTools();
+      expect(listed.tools.map((tool) => tool.name).sort()).toEqual([
+        "affected",
+        "check_app",
+        "get_contract",
+        "inspect_node",
+        "list_operations",
+      ]);
+      for (const tool of listed.tools) {
+        expect(tool.annotations?.readOnlyHint).toBe(true);
+        const props = Object.keys((tool.inputSchema?.properties ?? {}) as Record<string, unknown>);
+        expect(props.join(",")).not.toMatch(/path|file|command|url/iu);
+      }
+
+      const check = parseTextJson(await client.callTool({ name: "check_app", arguments: {} }));
+      expect(check).toMatchObject({ ok: true, appId: "mcp-rich-app", errors: [] });
+      expect(check.summary.jobs).toBe(1);
+      expect(check.summary.channels).toBe(1);
+      expect(
+        check.warnings.some((w: { code: string }) => w.code === "SHIP_JOB_SINGLE_RUNNER_UNKEYED"),
+      ).toBe(true);
+
+      const ops = parseTextJson(
+        await client.callTool({
+          name: "list_operations",
+          arguments: { moduleId: "items", transportKind: "none" },
+        }),
+      );
+      expect(ops.operations.map((op: { id: string }) => op.id)).toEqual(["items.audit"]);
+
+      const webhook = parseTextJson(
+        await client.callTool({
+          name: "inspect_node",
+          arguments: { kind: "operation", id: "items.webhook" },
+        }),
+      );
+      expect(webhook.contract).toMatchObject({ projected: false, excluded: true });
+
+      const impact = parseTextJson(
+        await client.callTool({
+          name: "affected",
+          arguments: { kind: "operation", id: "items.rename" },
+        }),
+      );
+      expect(impact.affected.operations).toEqual(["items.list", "items.rename"]);
+      expect(impact.limitations.length).toBeGreaterThan(0);
+
+      const contract = parseTextJson(
+        await client.callTool({ name: "get_contract", arguments: {} }),
+      );
+      expect(contract.complete).toBe(true);
+      expect(contract.excludedOperations.map((item: { id: string }) => item.id)).toEqual([
+        "items.webhook",
       ]);
     } finally {
-      await cleanup();
+      await transport.close();
     }
   });
 
-  it("each tool advertises a non-empty description (the LLM uses it for tool-selection)", async () => {
-    const { client, cleanup } = await buildLinkedClient();
+  it("reflects edits to 3-hop transitive imports on the same stdio session", async () => {
+    await writeRichWorkspace(workspace, "v1");
+    const { client, transport } = await connectClient(workspace);
     try {
-      const result = await client.listTools();
-      for (const tool of result.tools) {
-        expect(tool.description).toBeDefined();
-        expect((tool.description as string).length).toBeGreaterThan(20);
-      }
+      const before = parseTextJson(
+        await client.callTool({
+          name: "get_contract",
+          arguments: { operationIds: ["items.rename"] },
+        }),
+      );
+      expect(before.contract.operations[0].success[0].jsonSchema.properties.version.const).toBe(
+        "v1",
+      );
+
+      await writeFile(
+        resolve(workspace, "schema.ts"),
+        `import { z } from "zod";
+export const itemOutputSchema = z.object({
+  id: z.string(),
+  version: z.literal("v2"),
+});
+`,
+      );
+
+      const after = parseTextJson(
+        await client.callTool({
+          name: "get_contract",
+          arguments: { operationIds: ["items.rename"] },
+        }),
+      );
+      expect(after.contract.operations[0].success[0].jsonSchema.properties.version.const).toBe(
+        "v2",
+      );
+      expect(after.fingerprint).not.toBe(before.fingerprint);
     } finally {
-      await cleanup();
+      await transport.close();
     }
   });
 
-  describe("list_routes", () => {
-    it("returns the full route table when no filter is supplied", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "list_routes",
-          arguments: {},
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.routes).toHaveLength(2);
-      } finally {
-        await cleanup();
-      }
-    });
+  it("enforces output bounds, timeouts, cancellation, and structured errors", async () => {
+    await writeRichWorkspace(workspace, "v1");
+    const { client: boundedClient, transport: boundedTransport } = await connectClient(workspace, [
+      "--max-output-bytes",
+      "1200",
+    ]);
+    try {
+      const tooBig = await boundedClient.callTool({ name: "get_contract", arguments: {} });
+      expect(tooBig.isError).toBe(true);
+      expect(parseTextJson(tooBig).error.code).toBe("SHIP_MCP_OUTPUT_LIMIT_EXCEEDED");
 
-    it("filters by method when supplied", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "list_routes",
-          arguments: { method: "POST" },
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.routes).toHaveLength(1);
-        expect(payload.routes[0].method).toBe("POST");
-      } finally {
-        await cleanup();
-      }
-    });
-  });
+      const smallOps = await boundedClient.callTool({
+        name: "list_operations",
+        arguments: { moduleId: "items", limit: 1 },
+      });
+      expect(smallOps.isError).toBeUndefined();
+      expect(parseTextJson(smallOps).truncated).toBe(true);
+    } finally {
+      await boundedTransport.close();
+    }
 
-  describe("describe_route", () => {
-    it("returns the full RouteEntry incl. JSON Schema for an existing route", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "describe_route",
-          arguments: { method: "POST", path: "/accounts" },
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.method).toBe("POST");
-        expect(payload.path).toBe("/accounts");
-        expect(payload.permissions).toEqual(["accounts:create"]);
-        expect(payload.schemas?.json).toBeDefined();
-      } finally {
-        await cleanup();
-      }
-    });
+    // Missing config
+    const emptyWs = await mkdtemp(resolve(tmpdir(), "ship-mcp-empty-"));
+    const { client: emptyClient, transport: emptyTransport } = await connectClient(emptyWs);
+    try {
+      const missing = await emptyClient.callTool({ name: "check_app", arguments: {} });
+      expect(missing.isError).toBe(true);
+      expect(parseTextJson(missing).error.code).toBe("SHIP_CLI_APP_NOT_FOUND");
+    } finally {
+      await emptyTransport.close();
+      await rm(emptyWs, { recursive: true, force: true });
+    }
 
-    it("returns null for a route that doesn't exist", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "describe_route",
-          arguments: { method: "DELETE", path: "/nonexistent" },
-        });
-        const text = (result.content as Array<{ text: string }>)[0].text;
-        expect(text).toBe("null");
-      } finally {
-        await cleanup();
-      }
-    });
-  });
+    // Legacy compatibility app rejection
+    const compatWs = await mkdtemp(resolve(tmpdir(), "ship-mcp-compat-"));
+    await writeFile(
+      resolve(compatWs, "ship.config.ts"),
+      "export default { fetch: () => new Response(), routes: [] };\n",
+    );
+    const { client: compatClient, transport: compatTransport } = await connectClient(compatWs);
+    try {
+      const compat = await compatClient.callTool({ name: "check_app", arguments: {} });
+      expect(compat.isError).toBe(true);
+      expect(parseTextJson(compat).error.code).toBe("SHIP_CLI_UNSUPPORTED_ARCHITECTURE");
+    } finally {
+      await compatTransport.close();
+      await rm(compatWs, { recursive: true, force: true });
+    }
 
-  describe("find_route_collisions", () => {
-    it("returns the collision when a (method, path) is already registered", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "find_route_collisions",
-          arguments: { method: "GET", path: "/me" },
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.collisions).toHaveLength(1);
-        expect(payload.collisions[0].path).toBe("/me");
-      } finally {
-        await cleanup();
-      }
-    });
+    // Hanging import: timeout + cancellation
+    const hangWs = await mkdtemp(resolve(tmpdir(), "ship-mcp-hang-"));
+    await writeFile(resolve(hangWs, "package.json"), JSON.stringify({ type: "module" }));
+    await writeFile(
+      resolve(hangWs, "ship.config.ts"),
+      "await new Promise((resolve) => setTimeout(resolve, 60_000));\nexport const app = null;\n",
+    );
+    const { client: hangClient, transport: hangTransport } = await connectClient(hangWs, [
+      "--timeout-ms",
+      "300",
+    ]);
+    try {
+      const timedOut = await hangClient.callTool({ name: "check_app", arguments: {} });
+      expect(timedOut.isError).toBe(true);
+      expect(parseTextJson(timedOut).error.code).toBe("SHIP_MCP_TIMEOUT");
 
-    it("returns empty collisions for a free (method, path)", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "find_route_collisions",
-          arguments: { method: "POST", path: "/billing" },
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.collisions).toEqual([]);
-      } finally {
-        await cleanup();
-      }
-    });
-  });
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 80);
+      await expect(
+        hangClient.callTool({ name: "check_app", arguments: {} }, { signal: controller.signal }),
+      ).rejects.toThrow();
+    } finally {
+      await hangTransport.close();
+      await rm(hangWs, { recursive: true, force: true });
+    }
 
-  describe("execute_route", () => {
-    it("returns reason='not-found' when the route doesn't exist", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "execute_route",
-          arguments: { method: "DELETE", path: "/nonexistent" },
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.ok).toBe(false);
-        expect(payload.reason).toBe("not-found");
-      } finally {
-        await cleanup();
-      }
-    });
+    // Symlink escape and directory entry-point rejection
+    const symlinkWs = await mkdtemp(resolve(tmpdir(), "ship-mcp-sym-"));
+    const outsideDir = await mkdtemp(resolve(tmpdir(), "ship-mcp-outside-"));
+    const outsideTarget = resolve(outsideDir, "outside.config.ts");
+    await writeFile(outsideTarget, "export const app = null;\n");
+    await symlink(outsideTarget, resolve(symlinkWs, "ship.config.ts"));
+    const { client: symClient, transport: symTransport } = await connectClient(symlinkWs);
+    const { client: dirClient, transport: dirTransport } = await connectClient(symlinkWs, [
+      "--app",
+      ".",
+    ]);
+    try {
+      const escaped = await symClient.callTool({ name: "check_app", arguments: {} });
+      expect(escaped.isError).toBe(true);
+      expect(parseTextJson(escaped).error.code).toBe("SHIP_MCP_ENTRY_OUTSIDE_WORKSPACE");
 
-    it("returns reason='schema-mismatch' with validationErrors when body fails the route's schema", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "execute_route",
-          arguments: {
-            method: "POST",
-            path: "/accounts",
-            // Missing required `name`; this should fail pre-flight
-            // schema validation BEFORE any HTTP call.
-            body: { email: "alice@example.test" },
-          },
-        });
-        const payload = parseFirstTextPayload(result);
-        expect(payload.ok).toBe(false);
-        expect(payload.reason).toBe("schema-mismatch");
-        expect(payload.validationErrors).toBeDefined();
-        expect(payload.validationErrors.length).toBeGreaterThan(0);
-        expect(
-          payload.validationErrors.some(
-            (e: { path: string; message: string }) =>
-              e.path === "name" && /required/i.test(e.message),
-          ),
-        ).toBe(true);
-      } finally {
-        await cleanup();
-      }
-    });
-  });
-
-  describe("input validation", () => {
-    it("rejects describe_route when method is missing", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "describe_route",
-          arguments: { path: "/me" }, // no method
-        });
-        // MCP wraps Zod validation errors in `result.isError === true`.
-        expect(result.isError).toBe(true);
-      } finally {
-        await cleanup();
-      }
-    });
-
-    it("rejects unknown tool names with an isError result", async () => {
-      const { client, cleanup } = await buildLinkedClient();
-      try {
-        const result = await client.callTool({
-          name: "this_tool_does_not_exist",
-          arguments: {},
-        });
-        // The MCP SDK wraps unknown-tool dispatch failures in
-        // `{ isError: true, content: [{ type: 'text', text: 'MCP error -32602: ...' }] }`
-        // rather than throwing — this is what Claude Code sees and
-        // surfaces back to the user.
-        expect(result.isError).toBe(true);
-        const text = (result.content as Array<{ text: string }>)[0].text;
-        expect(text).toMatch(/this_tool_does_not_exist/);
-      } finally {
-        await cleanup();
-      }
-    });
+      const dirEntry = await dirClient.callTool({ name: "check_app", arguments: {} });
+      expect(dirEntry.isError).toBe(true);
+      expect(parseTextJson(dirEntry).error.code).toBe("SHIP_MCP_CONFIG_INVALID");
+    } finally {
+      await symTransport.close();
+      await dirTransport.close();
+      await rm(symlinkWs, { recursive: true, force: true });
+      await rm(outsideDir, { recursive: true, force: true });
+    }
   });
 });
-
-/** Pull the JSON-decoded body from the first `text` content block. */
-function parseFirstTextPayload(result: {
-  content: unknown;
-}): Record<string, unknown> & { [key: string]: any } {
-  const blocks = result.content as Array<{ type: string; text: string }>;
-  const first = blocks.find((b) => b.type === "text");
-  if (!first) throw new Error("no text content in tool result");
-  return JSON.parse(first.text);
-}

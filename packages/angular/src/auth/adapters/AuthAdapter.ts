@@ -67,7 +67,7 @@ export interface SignInLinkSettings {
  *
  * Every adapter exposes its current state as a {@link Signal} and provides
  * imperative methods for the sign-in flows. Adapters MUST pass the conformance
- * suite at `packages/core/testing` (importable as
+ * suite at `packages/angular/testing` (importable as
  * `@sixthsummit/ship-angular/testing`) before being shipped.
  *
  * @example

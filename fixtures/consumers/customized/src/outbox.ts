@@ -1,9 +1,5 @@
-import {
-  defineOutbox,
-  effectDependency,
-  outboxIntent,
-  webhookIntent,
-} from "@sixthsummit/ship-core";
+import { defineOutbox, effectDependency, outboxIntent } from "@sixthsummit/ship-core";
+import { webhookIntent } from "@sixthsummit/ship-webhooks";
 import { z } from "zod";
 import type { PaymentEventSink, ReportNotifier } from "./effects.js";
 

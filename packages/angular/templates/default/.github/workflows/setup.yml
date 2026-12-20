@@ -6,7 +6,7 @@ on:
       node-version:
         type: string
         required: false
-        default: '24.x'
+        default: '^24.24.0'
       fetch-depth:
         type: string
         required: false

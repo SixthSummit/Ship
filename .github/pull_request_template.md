@@ -48,7 +48,6 @@ Commands run and results:
 ```text
 pnpm run ci
 # pnpm run test:integration       # database/infrastructure behavior
-# pnpm run test:parity            # runtime/tooling or contract parity
 # pnpm run test:edge              # edge-compatible HTTP surface
 # pnpm run test:pack              # exact published artifact
 # pnpm run docs:build             # documentation application changes

@@ -36,15 +36,18 @@ describe("selective CI", () => {
     }
   });
   it("does not mistake shipped templates or deleted code for documentation-only work", () => {
-    expect(classifyChanges(["packages/core/templates/default/README.md"]).api).toBe(true);
+    expect(classifyChanges(["packages/cli/templates/operation/README.md"]).api).toBe(true);
+    expect(
+      classifyChanges(["packages/claude-plugin/skills/ship-operation-kernel/SKILL.md"]).api,
+    ).toBe(true);
     expect(classifyChanges(["packages/angular/templates/default/README.md"]).angular).toBe(true);
-    expect(classifyChanges(["packages/core/src/deleted.ts"]).api).toBe(true);
+    expect(classifyChanges(["packages/drizzle/src/deleted.ts"]).api).toBe(true);
     expect(changedPaths("0".repeat(40)).full).toBe(true);
     expect(changedPaths("nonexistent-ci-reference").full).toBe(true);
   });
   it("checks the whole PR rather than only its last commit", () => {
     expect(
-      classifyChanges(["packages/core/src/first.ts", "packages/angular/src/second.ts"]),
+      classifyChanges(["packages/drizzle/src/first.ts", "packages/angular/src/second.ts"]),
     ).toMatchObject({ api: true, angular: true });
   });
   it("only permits jobs explicitly excluded by a successful plan to skip", () => {

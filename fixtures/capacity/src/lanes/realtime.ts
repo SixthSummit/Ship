@@ -4,7 +4,7 @@
  * backend (exactly as an operation handler would) at the ADR-0017 rate, while
  * one subscriber on each gateway process counts what it receives.
  */
-import { createChannelPublisher } from "@sixthsummit/ship-core";
+import { createChannelPublisher } from "@sixthsummit/ship-realtime";
 import { CLIENT_EVENTS, SERVER_EVENTS, SHIP_NAMESPACE } from "@sixthsummit/ship-realtime-socketio";
 import { io, type Socket } from "socket.io-client";
 import { notificationDelivered } from "../../consumer/application.js";

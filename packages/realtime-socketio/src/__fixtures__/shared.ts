@@ -2,10 +2,10 @@
 import {
   createTenantScopeAuthority,
   defineActorResolver,
-  defineChannel,
   operationActor,
 } from "@sixthsummit/ship-core";
 import { defineHonoCredentialAdapter } from "@sixthsummit/ship-hono";
+import { defineChannel } from "@sixthsummit/ship-realtime";
 import { z } from "zod";
 
 export const feed = defineChannel({

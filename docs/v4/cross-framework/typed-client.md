@@ -1,8 +1,6 @@
 # Typed operation client
 
-ShipAPI's target client contract is the compiled operation graph—not Hono's chained route type. One operation declaration now drives direct execution, Hono routing, a deterministic client manifest, OpenAPI, and the default Fetch client.
-
-The older `hc<typeof app>()` client remains available through `@sixthsummit/ship-api/client` during the v4 transition. Treat it as a compatibility surface, not the architecture for new integrations.
+ShipAPI's client contract is the compiled operation graph—not Hono's chained route type. One operation declaration drives direct execution, Hono routing, a deterministic client manifest, OpenAPI, and the default Fetch client.
 
 ## Declare the contract once
 
@@ -150,27 +148,67 @@ The client preserves unknown additive error fields. Code should switch on durabl
 
 Nested query objects are not guessed. Model them as flat fields, move them into a body where appropriate, or add a future explicit codec contract.
 
-Dates, decimals, big integers, branded wire values, and non-Zod schemas require explicit metadata:
+Plain Zod 4 schemas (`z.object(...)`, `z.string().uuid()`, `z.coerce.number().int().default(...)`, and similar) project natively into manifests and OpenAPI 3.1 via `z.toJSONSchema()` with no wrapper.
+
+For individual date or transformed fields inside a Zod object, compose the field-level helpers from `@sixthsummit/ship-contract/schema` so one field never forces manual JSON Schema for the whole object:
 
 ```ts
+import {
+  isoDateString,
+  isoDateTimeCodec,
+  isoDateTimeString,
+  wireSchema,
+} from "@sixthsummit/ship-contract/schema";
+
+const eventInput = z.object({
+  scheduledAt: isoDateTimeCodec(), // wire ISO-8601 string <-> Date
+  billingDate: isoDateString(), // validated YYYY-MM-DD
+  note: wireSchema(
+    z.string().transform((value) => value.trim()),
+    { type: "string" },
+  ),
+});
+
+const eventOutput = z.object({
+  recordedAt: isoDateTimeString(), // accepts Date or ISO string, emits canonical UTC ISO string
+});
+```
+
+Reserve `contractSchema()` strictly as an escape hatch for non-Zod Standard Schema vendors or top-level binary, opaque, or named-codec values:
+
+```ts
+import { dateIsoCodec } from "@sixthsummit/ship-contract";
+import { contractSchema } from "@sixthsummit/ship-contract/schema";
+
 const date = contractSchema(z.date(), {
   jsonSchema: { type: "string", format: "date-time" },
   codec: "date.iso",
 });
+
+// Pass `{ codecs: { "date.iso": dateIsoCodec } }` to `createHttpOperationClient()`.
 ```
 
-Configure that named, browser-safe codec on the client. Server validation remains authoritative; JSON Schema is the portable projection for clients and OpenAPI.
+Server validation remains authoritative; JSON Schema is the portable projection for clients and OpenAPI.
 
 ## Package boundaries
 
 - `@sixthsummit/ship-contract` is the browser/edge-safe client runtime and structural types.
+- `@sixthsummit/ship-contract/compatibility` is the pure, zero-dependency compatibility checker (`checkContractCompatibility`) for staggered deployments.
 - `@sixthsummit/ship-contract/application` is the backend-only `ApplicationContractOf<TApp>` convenience type.
 - `@sixthsummit/ship-contract/project` projects the deterministic manifest and uses Node hashing.
 - `@sixthsummit/ship-contract/openapi` projects OpenAPI at build time.
 - `@sixthsummit/ship-contract/schema` supplies server-side schema metadata and Zod projection.
-- `@sixthsummit/ship-api/client` remains the legacy Hono `hc()` compatibility entry.
 
 Do not import projector subpaths into browser code. The edge and packed-consumer gates enforce this boundary.
+
+## Staggered deployments & contract compatibility
+
+During staggered deployments, older compiled frontend bundles call a newer API server. `@sixthsummit/ship-contract/compatibility` compares a baseline `ClientContract` against a candidate `ClientContract` and classifies every difference deterministically as either `additive` or `breaking`:
+
+- **Safe additive changes:** adding new operations, adding optional input fields or optional `query`/`headers` locations, relaxing input constraints/types (`integer -> number`, extra enum values), adding response fields (even when Zod 4 emits `additionalProperties: false` on output objects), narrowing output types/enums, removing obsolete declared errors, adding failure headers, relaxing access policies, and widening attachment/request limits.
+- **Breaking changes:** removing operations, changing HTTP method/path/response mode/query parsing, adding required input fields or required input locations, narrowing input types/enums/constraints, removing output fields (required or optional), changing required outputs to optional, adding undeclared success statuses or declared error codes (which `createHttpOperationClient` rejects with `SHIP_CLIENT_RESPONSE_INVALID`), removing declared failure headers, tightening access policies, and switching unary vs. stream response modes.
+
+Legacy `fingerprint` and operation `transaction` metadata are ignored so contracts emitted before `@sixthsummit/ship-contract` 1.6 compare cleanly. Run `checkContractCompatibility(baseline, candidate)` programmatically or run `ship-api compat --baseline <old-contract.json>` in CI to fail pull requests loudly (exit code `1`) on breaking contract drift.
 
 ## Cross-framework ownership
 

@@ -1,4 +1,3 @@
-import { utf8Bytes } from "@sixthsummit/ship-core";
 import { describe, expect, it } from "vitest";
 import {
   SLACK_SIGNATURE_HEADER,
@@ -6,6 +5,7 @@ import {
   slackSignatureHeaders,
   slackWebhookVerifier,
 } from "./slack.js";
+import { utf8Bytes } from "./webhook-crypto.js";
 
 const secret = "slack_signing_secret";
 const now = new Date("2026-09-18T12:00:00.000Z");

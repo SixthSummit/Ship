@@ -118,7 +118,7 @@ async function checkProviders(report, cwd) {
   ];
   for (const r of required) {
     if (!cfg.includes(r.needle)) {
-      report.warn(`app.config.ts is missing ${r.msg}. Add it per packages/core/CLAUDE.md.`);
+      report.warn(`app.config.ts is missing ${r.msg}. Add it per packages/angular/CLAUDE.md.`);
     }
   }
   if (cfg.includes('provideZoneChangeDetection')) {

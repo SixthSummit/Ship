@@ -56,14 +56,14 @@ pnpm exec ng generate @sixthsummit/ship-angular:api-client \
   --contractType=AppContract
 ```
 
-Existing Hono clients migrate through `/hono-v4`; new code uses `/operations`. Follow the
+New ShipAPI integrations use `/operations` with the packed contract/client. Follow the
 [operation guide](../architecture/OPERATION_CLIENT_GUIDE.md) and
 [migration playbook](../architecture/CLIENT_MIGRATION_PLAYBOOK.md).
 
 ## Requirements
 
 - Maintainer checkout: Node 24 LTS, pinned by `.nvmrc` and `.node-version`
-- Published library: Node.js 20 or newer; CI retains Node 20 and Node 22 compatibility checks
+- Published library: Node.js 20.20.2 on the legacy Node 20 line, 22.24.0+ on Node 22, 24.24.0+ on Node 24, or 26.15.1+
 - Angular 20
 - browser-safe ShipAPI contract/client artifacts for ShipAPI integration
 - Firebase packages only when the selected auth adapter needs them

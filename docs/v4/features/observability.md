@@ -1,20 +1,13 @@
 # Observability
 
-> **Compatibility and adapter guide:** monolithic helpers remain supported. New
-> applications may install `@sixthsummit/ship-observability-otel` at process
-> composition without introducing telemetry into the core graph.
+Compose `@sixthsummit/ship-observability-otel` at process startup for OpenTelemetry tracing, Prometheus metrics, and the `withSpan` helper without introducing telemetry into the core operation graph.
 
-The OpenTelemetry SDK with auto-instrumentation, the pino logger with request-scoped context propagation, the Prometheus metrics exporter, and the `withSpan` helper. How they correlate via trace-id, request-id, and span-id, and what to do when something goes wrong.
+## Overview
 
-## The three layers
-
-ShipAPI wires three independent observability subsystems and correlates them through OpenTelemetry's trace context:
+`@sixthsummit/ship-observability-otel` wires OpenTelemetry tracing and metrics through standard W3C trace context:
 
 - **Tracing** — OpenTelemetry SDK with auto-instrumentation for HTTP, pg, ioredis, undici (fetch), and pino. Spans flow to your OTel-compatible backend (Tempo, Honeycomb, Jaeger, Datadog, GCP Cloud Trace, etc.).
-- **Logging** — pino with structured JSON output in production, pretty output in dev. Every log line gets `requestId`, `userId`, `tenantId`, `trace_id`, `span_id` automatically.
-- **Metrics** — Prometheus exporter on a separate port. Default HTTP / DB / cache metrics auto-registered; framework subsystems add their own (BullMQ depth, rate-limit rejections, etc.).
-
-All three connect at the OpenTelemetry context level — same trace, same span. Pull on one thread (a slow request in your APM), follow it to the others (the structured logs from that request, the spans inside it).
+- **Metrics** — Prometheus exporter on a separate port. Default HTTP / DB / cache metrics auto-registered; focused adapters add their own via `getFrameworkMeter`.
 
 ## Tracing
 
@@ -149,70 +142,7 @@ OTEL_TRACES_SAMPLER_ARG=0.1                    # 10% sample rate
 
 ## Logging
 
-### The default logger
-
-```ts
-import { logger } from "@sixthsummit/ship-api/observability/logger";
-
-logger.info({ userId: "abc", postId: "def" }, "post.created");
-logger.warn({ retryCount: 3 }, "external.api.flaky");
-logger.error({ err }, "unhandled.exception");
-```
-
-Production output is ND-JSON to stdout. Dev (when `ENVIRONMENT_NAME` is `local|dev|development` or `NODE_ENV` is `dev`) uses pino-pretty for readable terminal output.
-
-Log level is controlled via `LOG_LEVEL` env (`fatal | error | warn | info | debug | trace`); default `info`.
-
-### Request-scoped context
-
-Every log emitted during a request automatically carries:
-
-- `requestId` — set by `httpLogger` middleware from `X-Request-ID` header (or a generated UUID).
-- `userId` — set by `requireAuth` after auth resolves.
-- `tenantId` — if your app sets it via `runWithRequestContext`.
-- `trace_id`, `span_id`, `trace_flags` — injected by `@opentelemetry/instrumentation-pino` when a span is active.
-
-The mechanism is `AsyncLocalStorage` (Node's built-in async-context store). The framework's `httpLogger` middleware wraps every request in `runWithRequestContext({ requestId, ... }, fn)`; child async work inherits the store. Log call sites don't need to thread `requestId` manually.
-
-```ts
-// Inside a deeply nested service method, no parameters needed:
-logger.info({ accountId }, "fetching profile");
-// Output: { "level": 30, "requestId": "...", "userId": "...", "trace_id": "...", "msg": "fetching profile", "accountId": "..." }
-```
-
-### Sensitive-field redaction
-
-Default redact paths (preconfigured in the logger):
-
-```
-password, token, secret, apiKey
-*.password, *.token, *.secret, *.apiKey
-req.headers.authorization, req.headers.cookie
-firebaseCredentials, gcpCredentialsJson
-FIREBASE_CREDENTIALS, GCP_CREDENTIALS_JSON, SESSION_SECRET
-```
-
-Logging an object with `password: "..."` outputs `password: "[Redacted]"`. Add app-specific paths via `extraRedactPaths`:
-
-```ts
-import { createLogger } from "@sixthsummit/ship-api/observability/logger";
-
-const customLogger = createLogger({
-  extraRedactPaths: ["card.number", "card.cvv", "ssn"],
-});
-```
-
-Redaction is fail-safe — pino redacts at serialization time, so the in-memory object isn't mutated and the redacted value never reaches stdout.
-
-### Don't `console.log`
-
-Console writes:
-
-- Lose request-id / trace-id correlation.
-- Bypass redaction (a `console.log(req.headers)` leaks `Authorization`).
-- Don't go through the structured-output pipeline; downstream tooling can't parse them.
-
-The convention is enforced via `.cursor/rules/api.mdc` and surfaced by the ship-reviewer agent on PRs touching framework or module code.
+Logging is owned by the consuming application (for example, pino with `@opentelemetry/instrumentation-pino` injecting `trace_id`, `span_id`, and `trace_flags` when a span is active). Redact credentials, cookies, and tokens at serialization time rather than logging raw headers with `console.log`.
 
 ## Metrics
 
@@ -298,8 +228,6 @@ Each layer answers a different question. Tracing tells you "what happened on thi
 
 ## Source
 
-- [`packages/observability-otel/src/otel.ts`](https://github.com/sixthsummit/ship-api/blob/main/packages/observability-otel/src/otel.ts) — `startOtel`, instrumentations
-- [`packages/core/src/observability/logger.ts`](https://github.com/sixthsummit/ship-api/blob/main/packages/core/src/observability/logger.ts) — pino setup, redaction
-- [`packages/core/src/observability/metrics.ts`](https://github.com/sixthsummit/ship-api/blob/main/packages/core/src/observability/metrics.ts) — Prometheus exporter
-- [`packages/core/src/observability/tracing.ts`](https://github.com/sixthsummit/ship-api/blob/main/packages/core/src/observability/tracing.ts) — `withSpan`
-- [.cursor/rules/api.mdc](https://github.com/sixthsummit/ship-api/blob/main/.cursor/rules/api.mdc) — the don't-`console.log` rule
+- [`packages/observability-otel/src/otel.ts`](https://github.com/SixthSummit/Ship/blob/dev/packages/observability-otel/src/otel.ts) — `startOtel`, instrumentations
+- [`packages/observability-otel/src/metrics.ts`](https://github.com/SixthSummit/Ship/blob/dev/packages/observability-otel/src/metrics.ts) — Prometheus exporter
+- [`packages/observability-otel/src/tracing.ts`](https://github.com/SixthSummit/Ship/blob/dev/packages/observability-otel/src/tracing.ts) — `withSpan`

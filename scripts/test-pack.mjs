@@ -1,51 +1,24 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { assertConsumerPinShape, assertSingleCopies } from "./installed-copies.mjs";
+import { SHIP_API_PACKAGE_DIRECTORIES } from "./release-candidate.mjs";
 
-const PACKAGE_DIRECTORIES = [
-  "kernel",
-  "hono",
-  "drizzle",
-  "contract",
-  "cli",
-  "auth-firebase",
-  "cache-redis",
-  "observability-otel",
-  "testing",
-  "realtime-socketio",
-  "push",
-  "mail",
-  "rich-text",
-  "webhooks",
-  "jobs-bullmq",
-  "schema-lint",
-  "storage",
-  "console",
-  "auth-credentials",
-  "mcp-server",
-  "claude-plugin",
-  "core",
-];
-const ASSET_SOURCE_ROOTS = new Map([
-  ["@sixthsummit/ship-api", ["templates/", "lib/modules/", "lib/libraries/"]],
-  ["@sixthsummit/ship-cli", ["templates/"]],
-]);
+const ASSET_SOURCE_ROOTS = new Map([["@sixthsummit/ship-cli", ["templates/"]]]);
 // Packages whose types, runtime guards and process-wide registries must exist exactly once per
 // app: the Ship singletons and the shared runtimes consumers import themselves (docs/VERSIONING.md).
-// Every other packed package must take them as peers; only the compatibility distribution
-// (which an app may install on its own) keeps them as regular dependencies.
+// Every packed package must take them as peers.
 const SINGLETON_PACKAGES = [
   "@sixthsummit/ship-core",
   "@sixthsummit/ship-hono",
   "hono",
   "drizzle-orm",
 ];
-const SINGLETON_REGULAR_DEPENDENTS = new Set(["@sixthsummit/ship-api"]);
 const FORBIDDEN_FILE_PATTERN =
   /(?:^|\/)(?:__tests__)(?:\/|$)|\.(?:test|integration\.test|parity\.test|typecheck)\.[^.\/]+(?:\.|$)|(?:^|\/)\.tsbuildinfo$/u;
 
@@ -119,7 +92,7 @@ try {
 
 async function packAndVerifyPackages() {
   const artifacts = new Map();
-  for (const directoryName of PACKAGE_DIRECTORIES) {
+  for (const directoryName of SHIP_API_PACKAGE_DIRECTORIES) {
     const packageDirectory = resolve(repoRoot, "packages", directoryName);
     const manifest = JSON.parse(await readFile(resolve(packageDirectory, "package.json"), "utf8"));
     const pack = JSON.parse(
@@ -156,7 +129,6 @@ async function verifySingleFrameworkCopy(artifacts) {
     const packedManifest = JSON.parse(
       run("tar", ["-xOzf", pack.filename, "package/package.json"], fixtureDirectory, true),
     );
-    if (SINGLETON_REGULAR_DEPENDENTS.has(packedManifest.name)) continue;
     for (const name of SINGLETON_PACKAGES) {
       if (packedManifest.dependencies?.[name] || packedManifest.optionalDependencies?.[name]) {
         throw new Error(
@@ -166,6 +138,12 @@ async function verifySingleFrameworkCopy(artifacts) {
     }
   }
 
+  const sharedRuntimePeers = {
+    hono: artifacts.get("@sixthsummit/ship-hono").manifest.peerDependencies.hono,
+    "drizzle-orm": artifacts.get("@sixthsummit/ship-drizzle").manifest.peerDependencies[
+      "drizzle-orm"
+    ],
+  };
   await mkdir(npmConsumerDirectory);
   await writeFile(
     resolve(npmConsumerDirectory, "package.json"),
@@ -174,9 +152,12 @@ async function verifySingleFrameworkCopy(artifacts) {
         name: "ship-api-packed-npm-consumer",
         private: true,
         type: "module",
-        dependencies: Object.fromEntries(
-          [...artifacts.entries()].map(([name, { pack }]) => [name, `file:${pack.filename}`]),
-        ),
+        dependencies: {
+          ...Object.fromEntries(
+            [...artifacts.entries()].map(([name, { pack }]) => [name, `file:${pack.filename}`]),
+          ),
+          ...sharedRuntimePeers,
+        },
       },
       null,
       2,
@@ -241,6 +222,12 @@ async function createConsumer(artifacts) {
   const localPackages = Object.fromEntries(
     [...artifacts.entries()].map(([name, { pack }]) => [name, `file:${pack.filename}`]),
   );
+  const sharedRuntimePeers = {
+    hono: artifacts.get("@sixthsummit/ship-hono").manifest.peerDependencies.hono,
+    "drizzle-orm": artifacts.get("@sixthsummit/ship-drizzle").manifest.peerDependencies[
+      "drizzle-orm"
+    ],
+  };
   const rootManifest = JSON.parse(await readFile(resolve(repoRoot, "package.json"), "utf8"));
   await writeFile(
     resolve(consumerDirectory, "package.json"),
@@ -250,7 +237,7 @@ async function createConsumer(artifacts) {
         private: true,
         type: "module",
         packageManager: rootManifest.packageManager,
-        dependencies: localPackages,
+        dependencies: { ...localPackages, ...sharedRuntimePeers },
         devDependencies: { typescript: rootManifest.devDependencies.typescript },
         pnpm: { overrides: localPackages },
       },
@@ -378,6 +365,30 @@ async function verifyCli(artifacts) {
   const emittedOpenApi = JSON.parse(
     await readFile(resolve(consumerDirectory, ".ship/openapi.json"), "utf8"),
   );
+  const compatPass = JSON.parse(
+    run(
+      process.execPath,
+      [cliPath, "compat", "--baseline", ".ship/contract.json", "--format", "json"],
+      consumerDirectory,
+      true,
+    ),
+  );
+  const breakingBaselinePath = resolve(consumerDirectory, "breaking-baseline.json");
+  await writeFile(
+    breakingBaselinePath,
+    `${JSON.stringify({
+      ...emittedContract,
+      operations: [
+        ...emittedContract.operations,
+        { ...emittedContract.operations[0], id: "packed.removed" },
+      ],
+    })}\n`,
+  );
+  const compatFail = spawnSync(
+    process.execPath,
+    [cliPath, "compat", "--baseline", breakingBaselinePath, "--format", "json"],
+    { cwd: consumerDirectory, encoding: "utf8", env: { ...process.env, CI: "true" } },
+  );
   if (
     emittedGraph.appId !== "packed-consumer" ||
     // The CLI reports the digest; the files store none so regenerations merge.
@@ -386,7 +397,10 @@ async function verifyCli(artifacts) {
     Object.hasOwn(emittedOpenApi, "x-ship-contract-fingerprint") ||
     emittedOpenApi["x-ship-app-id"] !== "packed-consumer" ||
     migrationResult.routes !== 1 ||
-    migrationResult.mapped !== 1
+    migrationResult.mapped !== 1 ||
+    compatPass.compatible !== true ||
+    compatFail.status !== 1 ||
+    !compatFail.stderr.includes("SHIP_COMPAT_OPERATION_REMOVED")
   ) {
     throw new Error("packed CLI emitted inconsistent graph or contract artifacts");
   }
@@ -440,11 +454,167 @@ async function verifyGeneratedApplication(cliPath, artifacts) {
   // The scaffold's own caret `hono` and ship-hono's peer must resolve to one copy.
   await assertSingleCopies(generatedDirectory, ["hono"], "pnpm");
   run("pnpm", ["run", "verify"], generatedDirectory);
+  run("pnpm", ["exec", "ship-api", "add", "module", "billing"], generatedDirectory);
+  run(
+    "pnpm",
+    ["exec", "ship-api", "add", "operation", "billing.create-invoice", "--method", "post"],
+    generatedDirectory,
+  );
+  run("pnpm", ["run", "verify"], generatedDirectory);
+  await verifyPackedAgentTooling(generatedDirectory);
+}
+
+async function verifyPackedAgentTooling(generatedDirectory) {
+  const installedPluginDir = resolve(
+    consumerDirectory,
+    "node_modules/@sixthsummit/ship-claude-plugin",
+  );
+  const pluginSkill = await readFile(
+    resolve(installedPluginDir, "skills/ship-operation-kernel/SKILL.md"),
+    "utf8",
+  );
+  const scaffoldedSkill = await readFile(
+    resolve(generatedDirectory, ".claude/skills/ship-operation-kernel/SKILL.md"),
+    "utf8",
+  );
+  if (scaffoldedSkill !== pluginSkill) {
+    throw new Error("scaffolded SKILL.md does not match packed @sixthsummit/ship-claude-plugin");
+  }
+
+  const { validatePluginPackage } = await import(
+    pathToFileURL(resolve(installedPluginDir, "lib/index.js")).href
+  );
+  const validation = await validatePluginPackage(installedPluginDir);
+  if (!validation.ok) {
+    throw new Error(`packed Claude plugin validation failed: ${validation.errors.join("; ")}`);
+  }
+
+  const claudeProbe = spawnSync("claude", ["--version"], { encoding: "utf8" });
+  if (!claudeProbe.error && claudeProbe.status === 0) {
+    run("claude", ["plugin", "validate", "--strict", installedPluginDir], consumerDirectory);
+  }
+
+  const mcpBin = resolve(consumerDirectory, "node_modules/@sixthsummit/ship-mcp-server/lib/bin.js");
+  await verifyPackedMcpStdio(mcpBin, generatedDirectory);
+}
+
+async function verifyPackedMcpStdio(mcpBin, workspace) {
+  const child = spawn(process.execPath, [mcpBin, "--workspace", workspace], {
+    cwd: consumerDirectory,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let stderr = "";
+  let buffer = "";
+  const pending = new Map();
+  let nextId = 1;
+
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk.toString("utf8");
+  });
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk.toString("utf8");
+    let newlineIndex = buffer.indexOf("\n");
+    while (newlineIndex !== -1) {
+      const line = buffer.slice(0, newlineIndex).trim();
+      buffer = buffer.slice(newlineIndex + 1);
+      if (line.length > 0) {
+        const message = JSON.parse(line);
+        const handler = pending.get(message.id);
+        if (handler) {
+          pending.delete(message.id);
+          handler(message);
+        }
+      }
+      newlineIndex = buffer.indexOf("\n");
+    }
+  });
+
+  const request = (method, params = {}) => {
+    const id = nextId++;
+    return new Promise((resolveResponse, rejectResponse) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        rejectResponse(new Error(`packed MCP request ${method} timed out; stderr=${stderr}`));
+      }, 20_000);
+      pending.set(id, (message) => {
+        clearTimeout(timer);
+        if (message.error) {
+          rejectResponse(
+            new Error(`packed MCP ${method} failed: ${JSON.stringify(message.error)}`),
+          );
+          return;
+        }
+        resolveResponse(message.result);
+      });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  };
+  const callTool = async (name, args = {}) => {
+    const result = await request("tools/call", { name, arguments: args });
+    if (result.isError) {
+      throw new Error(`packed MCP tool ${name} returned error: ${JSON.stringify(result)}`);
+    }
+    return JSON.parse(result.content[0].text);
+  };
+
+  try {
+    await request("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "ship-pack-test", version: "1.0.0" },
+    });
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
+    );
+
+    const listed = await request("tools/list");
+    const names = listed.tools.map((tool) => tool.name).sort();
+    if (names.join(",") !== "affected,check_app,get_contract,inspect_node,list_operations") {
+      throw new Error(`unexpected packed MCP tools: ${names.join(", ")}`);
+    }
+
+    const check = await callTool("check_app");
+    const ops = await callTool("list_operations");
+    const opIds = ops.operations.map((op) => op.id);
+    const node = await callTool("inspect_node", {
+      kind: "operation",
+      id: "billing.create-invoice",
+    });
+    const impact = await callTool("affected", { kind: "module", id: "billing" });
+    const contract = await callTool("get_contract");
+    if (
+      !check.ok ||
+      check.errors.length !== 0 ||
+      !opIds.includes("system.health") ||
+      !opIds.includes("billing.list") ||
+      !opIds.includes("billing.create-invoice") ||
+      node.contract?.projected !== true ||
+      !impact.affected?.operations?.includes("billing.create-invoice") ||
+      contract.complete !== true ||
+      !/^sha256:[a-f0-9]{64}$/u.test(contract.fingerprint)
+    ) {
+      throw new Error("packed MCP server returned an invalid inspection payload");
+    }
+  } finally {
+    child.stdin.end();
+    await new Promise((resolveClose) => {
+      const killer = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolveClose();
+      }, 2_000);
+      killer.unref();
+      child.once("close", () => {
+        clearTimeout(killer);
+        resolveClose();
+      });
+    });
+  }
 }
 
 function runtimeFixture() {
   return `import { firebaseBearerCredentials } from "@sixthsummit/ship-auth-firebase";
 import { createHttpOperationClient } from "@sixthsummit/ship-contract";
+import { checkContractCompatibility } from "@sixthsummit/ship-contract/compatibility";
 import { projectOpenApi } from "@sixthsummit/ship-contract/openapi";
 import { projectClientContract } from "@sixthsummit/ship-contract/project";
 import { contractSchema } from "@sixthsummit/ship-contract/schema";
@@ -453,8 +623,6 @@ import { createHonoAdapter, http } from "@sixthsummit/ship-hono";
 import { createExecutor, defineApp, defineModule, defineOperation, effectDependency, publicAccess, valueProvider } from "@sixthsummit/ship-core";
 import { isOtelDisabledByEnv } from "@sixthsummit/ship-observability-otel/sdk";
 import { runParityFixture } from "@sixthsummit/ship-testing/parity";
-import { createApp } from "@sixthsummit/ship-api";
-import { InMemorySlidingWindowBackend, RedisSlidingWindowBackend } from "@sixthsummit/ship-api/rate-limit";
 
 const outputSchema = {
   "~standard": {
@@ -494,6 +662,8 @@ const result = await executor.run("packed.read", {});
 const adapter = createHonoAdapter(application);
 const response = await adapter.request("/packed");
 const contract = projectClientContract(application);
+const compatSelf = checkContractCompatibility(contract, contract);
+const compatBreaking = checkContractCompatibility(contract, { ...contract, operations: [] });
 const openapi = projectOpenApi(application, { title: "Pack smoke", version: "1" });
 const client = createHttpOperationClient(contract, {
   baseUrl: "https://api.example.test",
@@ -510,26 +680,16 @@ const parity = await runParityFixture(adapter, {
   request: { method: "GET", path: "/packed" },
   checks: [{ path: "status", equals: 200 }, { path: "body.ok", equals: true }],
 });
-const legacy = createApp();
-legacy.get("/legacy", (context) => context.json({ ok: true }));
-const legacyResponse = await legacy.request("/legacy");
-const redisRateLimit = new RedisSlidingWindowBackend({
-  client: { eval: async () => [1, 1, 5, 1_060_000] },
-  keyPrefix: "packed:",
-});
-const redisVerdict = await redisRateLimit.check({ key: "actor:1", windowMs: 60_000, max: 5, now: 1_000_000 });
-const memoryVerdict = await new InMemorySlidingWindowBackend().check({ key: "actor:1", windowMs: 60_000, max: 5, now: 1_000_000 });
 
 if (
   !result.ok || result.data.ok !== true ||
   response.status !== 200 || !remote.ok || remote.data.ok !== true ||
   openapi["x-ship-app-id"] !== contract.appId || "fingerprint" in contract ||
+  !compatSelf.compatible || compatBreaking.compatible ||
   page.items[0]?.id !== "record-1" || credential?.token !== "packed-token" ||
-  typeof isOtelDisabledByEnv !== "function" || !parity.passed || legacyResponse.status !== 200 ||
+  typeof isOtelDisabledByEnv !== "function" || !parity.passed ||
   recordedEffects.join(",") !== "packed.read,packed.read,packed.read,packed.read" ||
-  application.graph.operations[0].effects[0]?.id !== "audit.record" ||
-  !redisVerdict.allowed || redisVerdict.resetAtMs !== 1_060_000 ||
-  !memoryVerdict.allowed || memoryVerdict.used !== 1
+  application.graph.operations[0].effects[0]?.id !== "audit.record"
 ) throw new Error("packed package graph runtime smoke failed");
 `;
 }
@@ -568,19 +728,16 @@ export const app = defineApp({ id: "packed-consumer", modules: [module] });
 function typecheckFixture() {
   return `import { type ClientContract, createHttpOperationClient } from "@sixthsummit/ship-contract";
 import type { ApplicationContractOf } from "@sixthsummit/ship-contract/application";
+import type { ContractCompatibilityReport } from "@sixthsummit/ship-contract/compatibility";
 import type { GraphCliDiagnostic } from "@sixthsummit/ship-cli/graph";
-import { RedisSlidingWindowBackend, type RateLimitBackend, type RedisEvalClient, type RedisSlidingWindowBackendOptions } from "@sixthsummit/ship-api/rate-limit";
 import contract from "./.ship/contract.json" with { type: "json" };
 import type { app } from "./ship.config.js";
 
 const diagnostic: GraphCliDiagnostic = { code: "TEST", severity: "error", message: "test", hint: "test" };
-const redisClient: RedisEvalClient = { eval: async () => [1, 1, 5, 1_060_000] };
-const redisOptions: RedisSlidingWindowBackendOptions = { client: redisClient };
-const limiter: RateLimitBackend = new RedisSlidingWindowBackend(redisOptions);
+const compatReportShape: Pick<ContractCompatibilityReport, "compatible"> = { compatible: true };
+void compatReportShape;
 const client = createHttpOperationClient<ApplicationContractOf<typeof app>>(contract as ClientContract, { baseUrl: "https://api.example.test" });
 async function verify(): Promise<void> {
-  const verdict = await limiter.check({ key: "actor:1", windowMs: 60_000, max: 5, now: 1_000_000 });
-  verdict.allowed satisfies boolean;
   const result = await client.call("packed.read", {});
   if (result.ok) result.data.ok satisfies true;
   // @ts-expect-error operation ids remain exact across the packed boundary

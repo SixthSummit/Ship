@@ -5,7 +5,8 @@
  * publish() call latency the API process observed.
  */
 import { createServer } from "node:http";
-import { createChannelPublisher, operationActor, type TenantScope } from "@sixthsummit/ship-core";
+import { operationActor, type TenantScope } from "@sixthsummit/ship-core";
+import { createChannelPublisher } from "@sixthsummit/ship-realtime";
 import { createRealtimePublisher } from "../publisher.js";
 import { channels, feed, percentile, room, strict, tenantScopes } from "./shared.js";
 

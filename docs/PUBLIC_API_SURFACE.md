@@ -1,29 +1,21 @@
 # ShipAPI v4 public API and compatibility surface
 
-This document defines the stable ShipAPI v4 compatibility surface and focused
-operation-package contracts. `main` releases stable versions; `dev` publishes
-snapshot prereleases for pending changes. Changesets pre mode is retired.
-Use each package manifest and changelog to identify its exact released version.
+This document defines the focused operation-package contracts for ShipAPI. `main` releases stable versions; `dev` publishes snapshot prereleases for pending changes. Changesets pre mode is retired. Use each package manifest and changelog to identify its exact released version.
 
-The exact JavaScript and TypeScript exports of a release are the `exports` maps
-and declarations in its packed artifacts. This document defines which of those
-paths are product contracts and the behavioral guarantees that span packages.
+The exact JavaScript and TypeScript exports of a release are the `exports` maps and declarations in its packed artifacts. This document defines which of those paths are product contracts and the behavioral guarantees that span packages.
 
-See [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)
-for the decision to make the operation kernel the v4 target while retaining the
-route-first package as a compatibility distribution.
+See [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md) (including the v5 clean-break amendment) for package ownership and the removal of the legacy v4 compatibility distribution.
 
 ## 1. Stability tiers
 
 | Surface | Tier | v4 guarantee |
 | --- | --- | --- |
-| Documented exports from `@sixthsummit/ship-core`, `@sixthsummit/ship-hono`, `@sixthsummit/ship-drizzle`, and `@sixthsummit/ship-contract` | Target contract | SemVer-locked after each package reaches stable 1.0 |
-| Documented exports from `@sixthsummit/ship-auth-firebase` and `@sixthsummit/ship-observability-otel` | Adapter contract | SemVer-locked after each package reaches stable 1.0 |
-| Documented exports from `@sixthsummit/ship-testing` and `@sixthsummit/ship-cli` | Tooling contract | SemVer-locked after each package reaches stable 1.0 |
-| Documented exports from `@sixthsummit/ship-realtime-socketio` | Adapter contract (alpha) | `0.1.0-alpha.0`; the kernel `RealtimeBackend` contract and the wire protocol in `docs/v4/realtime.md` are the compatibility surface, SemVer-locked after stable 1.0 |
-| `@sixthsummit/ship-api`, `@sixthsummit/ship-api/client`, and `@sixthsummit/ship-api/rate-limit` | v4 compatibility contract | Supported through v4; removal no earlier than v5 and only after the deprecation window |
-| Explicit `@sixthsummit/ship-api/{kernel,hono,drizzle,contract*}` re-exports | Migration bridge | Deprecated in favor of focused packages; additive forwarding only |
-| Other `@sixthsummit/ship-api/*` deep paths | Reach-through | Not SemVer-locked; do not use for new code |
+| Documented exports from `@sixthsummit/ship-core`, `@sixthsummit/ship-hono`, `@sixthsummit/ship-drizzle`, and `@sixthsummit/ship-contract` | Core contract (`1.0+`, v5 `2.0.0`) | SemVer-locked |
+| Documented exports from `@sixthsummit/ship-auth-firebase` and `@sixthsummit/ship-observability-otel` | Core adapter contract (`1.0+`, v5 `2.0.0`) | SemVer-locked |
+| Documented exports from `@sixthsummit/ship-testing` and `@sixthsummit/ship-cli` | Core tooling contract (`1.0+`, v5 `2.0.0`) | SemVer-locked |
+| Documented exports from `@sixthsummit/ship-angular` | Frontend framework (`5.x`, v5 `6.0.0`) | SemVer-locked independently |
+| Documented exports from `@sixthsummit/ship-cache`, `@sixthsummit/ship-jobs`, `@sixthsummit/ship-realtime`, `@sixthsummit/ship-webhooks`, `@sixthsummit/ship-mail`, `@sixthsummit/ship-storage`, `@sixthsummit/ship-cache-redis`, `@sixthsummit/ship-jobs-bullmq`, `@sixthsummit/ship-realtime-socketio`, `@sixthsummit/ship-push`, `@sixthsummit/ship-schema-lint`, `@sixthsummit/ship-mcp-server`, and `@sixthsummit/ship-claude-plugin` | Extracted extension / adapter / tooling (`0.x`) | Independent `0.x` releases; graduate to `1.0.0` under the two-consumer rule ([ADR-0029](./rearchitecture/decisions/0029-auth-strategy-and-package-graduation-tiers.md)) |
+| Documented exports from `@sixthsummit/ship-auth-credentials`, `@sixthsummit/ship-rich-text`, and `@sixthsummit/ship-console` | Opt-in extension (`0.x`) | Independent `0.x` releases; see [ADR-0029](./rearchitecture/decisions/0029-auth-strategy-and-package-graduation-tiers.md) for the two-consumer graduation rule and maintenance/wrap/archive dispositions |
 | Unexported files and package internals | Internal | No compatibility promise |
 
 The focused packages have independent versions. A ShipAPI release manifest
@@ -56,8 +48,9 @@ construction. It does not own universal CRUD or consumer schemas.
 
 The default entry and `/client` and `/manifest` paths are browser-safe. They own
 the structural operation client, client result/error/metadata types, and the
-portable manifest shape. Backend-only `/application`, `/project`, `/openapi`,
-and `/schema` paths own graph-to-contract projection.
+portable manifest shape. `/compatibility` is a pure, zero-dependency checker for
+staggered-deployment compatibility. Backend-only `/application`, `/project`,
+`/openapi`, and `/schema` paths own graph-to-contract projection.
 
 ### Optional adapters and tools
 
@@ -68,7 +61,8 @@ and `/schema` paths own graph-to-contract projection.
 - `@sixthsummit/ship-testing` owns parity fixtures and disposable real-PostgreSQL
   support and is a development dependency only.
 - `@sixthsummit/ship-cli` owns deterministic graph checks, inspection, affected
-  surfaces, contract emission, and legacy-route migration accounting.
+  surfaces, contract emission, staggered-deployment `compat` checks, and
+  legacy-route migration accounting.
 
 ## 3. Operation and graph contract
 
@@ -152,9 +146,7 @@ boundary. Binary responses retain exact bytes, type, disposition, and request
 metadata.
 
 SSE responses (ADR 0016) and declared realtime publication (ADR 0017) are
-implemented as separate capabilities, not binary body
-variants. Current compatibility-package implementations do not become target
-contracts merely because they exist.
+implemented as separate capabilities, not binary body variants.
 
 ## 6. Contract projection
 
@@ -175,21 +167,12 @@ The frontend contract is `OperationClient<TContract>`, not `typeof` a Hono
 application. ShipAngular owns Angular DI, signals/resources, SSR isolation,
 browser transport behavior, and presentation errors around that structural seam.
 
-## 7. Compatibility distribution
+## 7. v5 removal of the compatibility distribution
 
-`@sixthsummit/ship-api` retains the route-first v4 compatibility surface for incremental
-adoption: `createApp`, `createModuleApp`, middleware, Hono `hc()` client types,
-`DrizzleEntityService`, request context, legacy errors, jobs, cache, storage,
-health, and reference-module/scaffold tooling.
-
-Those APIs remain supported through v4 but are not templates for new kernel
-features. A compatibility fix may preserve a current client; it must not make a
-second source of operation truth or leak a compatibility type into a focused
-package.
-
-Reference modules and libraries copied into an application are consumer-owned
-source after copying. Their physical schemas and business behavior are not
-framework runtime contracts and are not silently updated by a package bump.
+The legacy route-first `@sixthsummit/ship-api` package, legacy MCP/plugin
+packages, and source-copied `modules/` and `libraries/` catalogs were removed
+in v5 (see [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)).
+Applications requiring those APIs must stay pinned to the last v4 releases.
 
 ## 8. Historical GA acceptance criteria
 
@@ -204,10 +187,18 @@ The original gates were:
 - the packed public-export and dependency-closure gates pass; and
 - named owners accept the compatibility, security-response, and release duties.
 
-## 9. Optional capability adapters
+## 9. Optional capability extensions and adapters
 
-Declared jobs/schedules use the kernel contract (ADR 0015) with Drizzle or
-BullMQ backends. Webhook operations and provider verifiers follow ADR 0018.
-Declared read caching uses the actor/tenant-aware kernel contract and optional
-Redis backend (ADR 0019). These are independently packaged capabilities; their
-export maps and package changelogs define the versioned surface.
+Declared jobs/schedules (`@sixthsummit/ship-jobs`, ADR 0015), inbound webhooks
+(`@sixthsummit/ship-webhooks`, ADR 0018), read caching (`@sixthsummit/ship-cache`,
+ADR 0019), realtime channels (`@sixthsummit/ship-realtime`, ADR 0017), managed
+storage (`@sixthsummit/ship-storage`, ADR 0022), transactional mail
+(`@sixthsummit/ship-mail`, ADR 0023), and rich text (`@sixthsummit/ship-rich-text`,
+ADR 0026) are extracted out of `@sixthsummit/ship-core` via the ADR-0028
+`KernelExtension` SPI, with optional infrastructure adapters such as
+`@sixthsummit/ship-jobs-bullmq`, `@sixthsummit/ship-cache-redis`, and
+`@sixthsummit/ship-realtime-socketio`. These are independently packaged
+capabilities; their export maps and package changelogs define the versioned
+surface. See
+[ADR-0029](./rearchitecture/decisions/0029-auth-strategy-and-package-graduation-tiers.md)
+for proposed core (`1.0+`) vs. opt-in (`0.x`, two-consumer rule) graduation tiers.

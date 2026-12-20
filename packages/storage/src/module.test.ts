@@ -5,24 +5,25 @@ import {
   createExecutor,
   defineActorResolver,
   defineApp,
-  defineAttachment,
   defineModule,
   defineOperation,
-  jobBackendDependency,
   jsonValueSchema,
-  lockProviderDependency,
   objectSchema,
   operationActor,
   operationError,
   operationFailure,
-  STORAGE_MODULE_ID,
-  startJobRuntime,
   stringSchema,
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
 } from "@sixthsummit/ship-core";
 import { createHonoAdapter } from "@sixthsummit/ship-hono";
+import {
+  jobBackendDependency,
+  jobsExtension,
+  lockProviderDependency,
+  startJobRuntime,
+} from "@sixthsummit/ship-jobs";
 import {
   createInMemoryAttachmentLedger,
   createInMemoryJobBackend,
@@ -34,7 +35,14 @@ import {
 } from "@sixthsummit/ship-testing";
 import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
 import { describe, expect, it } from "vitest";
+import { defineAttachment, STORAGE_MODULE_ID } from "./attachment.js";
 import { AttachmentCapabilityError } from "./capability.js";
+import {
+  moduleAttachments,
+  operationAttachments,
+  readStorageGraph,
+  storageExtension,
+} from "./extension.js";
 import { storageHttpTransports } from "./hono.js";
 import { createPassthroughImageProcessor } from "./image.js";
 import { defineStorageModule, StorageModuleError } from "./module.js";
@@ -109,7 +117,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
         access: authenticatedAccess(),
         transaction: "write",
         dependencies: { tx: unitOfWork, photos: photo.binding },
-        attachments: [photo],
+        extensions: operationAttachments([photo]),
         handler: async ({ input, services }) => {
           try {
             const object = await services.photos.attach(input.body);
@@ -134,7 +142,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
         access: authenticatedAccess(),
         transaction: "write",
         dependencies: { tx: unitOfWork, avatar: avatar.binding },
-        attachments: [avatar],
+        extensions: operationAttachments([avatar]),
         handler: async ({ input, services }) => ({
           objectId: (await services.avatar.attach(input.body)).id,
         }),
@@ -148,7 +156,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
         access: authenticatedAccess(),
         transaction: "write",
         dependencies: { tx: unitOfWork, photos: photo.binding },
-        attachments: [photo],
+        extensions: operationAttachments([photo]),
         handler: async ({ input, services }) => ({
           detached: Object.fromEntries(
             (await services.photos.detach({ ownerId: input.body.ownerId })).map((object) => [
@@ -167,7 +175,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
         access: authenticatedAccess(),
         transaction: "none",
         dependencies: { photos: photo.binding },
-        attachments: [photo],
+        extensions: operationAttachments([photo]),
         handler: async ({ input, services }) => ({
           original: await services.photos.url(input.body.objectId),
           thumb: await services.photos.variant(input.body.objectId, "thumb"),
@@ -182,7 +190,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
         access: authenticatedAccess(),
         transaction: "none",
         dependencies: { photos: photo.binding },
-        attachments: [photo],
+        extensions: operationAttachments([photo]),
         handler: async ({ input, services }) => {
           await services.photos.detach({ ownerId: input.body.ownerId });
           return {};
@@ -192,7 +200,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
     providers: [],
     imports: [STORAGE_MODULE_ID, "platform"],
     exports: [],
-    attachments: [photo, avatar],
+    extensions: moduleAttachments([photo, avatar]),
   });
   const platform = defineModule({
     id: "platform",
@@ -205,7 +213,11 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
     imports: [],
     exports: [unitOfWork, jobBackendDependency(), lockProviderDependency()],
   });
-  const app = defineApp({ id: "storage-fixture", modules: [platform, gallery, storage] });
+  const app = defineApp({
+    id: "storage-fixture",
+    modules: [platform, gallery, storage],
+    extensions: [jobsExtension(), storageExtension()],
+  });
   const executor = createExecutor(app);
   apps.set(executor, app);
   await startJobRuntime(app, { backend: jobs, mode: "api", clock });
@@ -265,7 +277,7 @@ async function fixture(overrides: { readonly clock?: () => Date } = {}) {
 describe("defineStorageModule", () => {
   it("compiles with the attachments bound and projects them into the graph", async () => {
     const { app } = await fixture();
-    expect(app.graph.attachments.map((node) => [node.id, node.providerId])).toEqual([
+    expect(readStorageGraph(app.graph).map((node) => [node.id, node.providerId])).toEqual([
       ["gallery.avatar", "gallery.avatar.attachment"],
       ["gallery.photo", "gallery.photo.attachment"],
     ]);
@@ -661,7 +673,7 @@ describe("defineStorageModule", () => {
       providers: [],
       imports: [STORAGE_MODULE_ID],
       exports: [],
-      attachments: [avatar, orphan],
+      extensions: moduleAttachments([avatar, orphan]),
     });
     const platform = defineModule({
       id: "platform",
@@ -674,7 +686,11 @@ describe("defineStorageModule", () => {
       exports: [jobBackendDependency(), lockProviderDependency()],
     });
     expect(() =>
-      defineApp({ id: "storage-fixture", modules: [platform, gallery, storage] }),
+      defineApp({
+        id: "storage-fixture",
+        modules: [platform, gallery, storage],
+        extensions: [jobsExtension(), storageExtension()],
+      }),
     ).toThrow(
       expect.objectContaining({
         diagnostics: [

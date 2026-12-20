@@ -1,10 +1,11 @@
-import { CONTRACT_SCHEMA_METADATA_KEY, defineRichText } from "@sixthsummit/ship-core";
+import { CONTRACT_SCHEMA_METADATA_KEY } from "@sixthsummit/ship-core";
 import { describe, expect, it } from "vitest";
 import {
   RICH_TEXT_DOCUMENT_JSON_SCHEMA,
   richTextDocumentSchema,
   richTextIssuesSchema,
 } from "./document-schema.js";
+import { defineRichText } from "./rich-text.js";
 
 const field = defineRichText({ id: "templates.body" });
 const valid = {

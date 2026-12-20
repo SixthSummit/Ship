@@ -76,7 +76,7 @@
     "vitest": "4.1.11"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^20.20.2 || ^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

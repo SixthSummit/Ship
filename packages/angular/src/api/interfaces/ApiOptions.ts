@@ -11,5 +11,6 @@ export interface ApiOptions {
   };
   reportProgress?: boolean;
   responseType?: 'json' | 'text' | 'blob' | 'arraybuffer';
+  signal?: AbortSignal;
   withCredentials?: boolean;
 }

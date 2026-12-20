@@ -18,9 +18,7 @@ const DEFAULT_EXPOSE_HEADERS = ["X-Request-Id", "X-Ship-Cache"] as const;
 const DEFAULT_ALLOW_HEADERS = ["Content-Type", "X-Request-Id"] as const;
 
 /**
- * Cross-origin policy for the adapter. The shape matches the compatibility
- * distribution's `CorsOptions` (`createApp({ cors })` in `@sixthsummit/ship-api`)
- * so an application moving between the two tiers passes the same object.
+ * Cross-origin policy for the Hono adapter.
  */
 export interface HonoCorsOptions {
   /**

@@ -26,14 +26,21 @@
     "test:coverage": "vitest run --root ../.. packages/rich-text/src --exclude '**/*.integration.test.ts' --coverage"
   },
   "peerDependencies": {
-    "@sixthsummit/ship-core": "workspace:^"
+    "@sixthsummit/ship-core": "workspace:^",
+    "@sixthsummit/ship-storage": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@sixthsummit/ship-storage": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@sixthsummit/ship-core": "workspace:*",
+    "@sixthsummit/ship-storage": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

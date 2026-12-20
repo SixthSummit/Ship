@@ -8,8 +8,6 @@
     "angular/conformance/**",
     "docs/**",
     "angular/docs/**",
-    "modules/**",
-    "libraries/**",
     "packages/*/package.json"
   ],
   "tasks": {

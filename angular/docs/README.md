@@ -11,8 +11,6 @@ Start here:
 - [ADR 0002: operation client contract](architecture/decisions/0002-operation-client-contract.md)
 - [Rearchitecture program](architecture/REARCHITECTURE_PROGRAM.md)
 - [Testing gates](architecture/TESTING_GATES.md)
-- [Hono v4 compatibility](architecture/HONO_V4_COMPATIBILITY.md)
-- [Legacy REST compatibility](architecture/LEGACY_REST_COMPATIBILITY.md)
 - [Client migration playbook](architecture/CLIENT_MIGRATION_PLAYBOOK.md)
 
 Developer references:

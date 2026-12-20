@@ -1,29 +1,12 @@
-/**
- * Public surface for `@sixthsummit/ship-api-mcp-server`.
- *
- * Most consumers run this package as a binary (`npx ship-api-mcp-server`)
- * — see `server.ts`. The exports below let advanced consumers embed the
- * tools in their own MCP server, write tests against the registry, or
- * build a custom transport.
- */
-
+export type { BoundedPayloadError, RunWorkerOptions, WorkspaceConfig } from "./runner.js";
 export {
-  HttpRegistryClient,
-  type HttpRegistryClientOptions,
-  type RegistryClient,
-  StaticRegistryClient,
-} from "./registryClient.js";
-export { type BuildServerOptions, buildServer, main, PACKAGE_VERSION } from "./server.js";
-
-export {
-  type DescribeRouteArgs,
-  type DescribeRouteResult,
-  describeRoute,
-  type FindRouteCollisionsArgs,
-  type FindRouteCollisionsResult,
-  findRouteCollisions,
-  type ListRoutesArgs,
-  type ListRoutesResult,
-  listRoutes,
-} from "./tools/index.js";
-export type { JsonSchema, RouteEntry, RouteFilter, RouteMethod, RoutesDump } from "./types.js";
+  DEFAULT_MAX_OUTPUT_BYTES,
+  DEFAULT_TIMEOUT_MS,
+  formatBoundedToolResult,
+  resolveWorkspaceConfig,
+  runInspectionWorker,
+} from "./runner.js";
+export type { CreateShipMcpServerOptions } from "./server.js";
+export { createShipMcpServer, parseCliConfig } from "./server.js";
+export type { WorkerAction, WorkerRequest, WorkerResponse } from "./worker.js";
+export { handleWorkerRequest } from "./worker.js";

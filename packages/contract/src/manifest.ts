@@ -54,6 +54,8 @@ export interface ClientContract {
    * never reach the client. Absent when the application declares none.
    */
   readonly richText?: Readonly<Record<string, ClientContractRichText>>;
+  /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: Readonly<Record<string, JsonValue>>;
 }
 
 export interface ClientContractRichTextAttr {
@@ -169,6 +171,8 @@ export interface ClientContractOperation {
   readonly attachments?: readonly string[];
   /** Rich text field ids this operation binds. Absent when it binds none. */
   readonly richText?: readonly string[];
+  /** JSON-safe projections contributed by registered kernel extensions, keyed by extension id. */
+  readonly extensions?: Readonly<Record<string, JsonValue>>;
 }
 
 export interface ClientContractCache {

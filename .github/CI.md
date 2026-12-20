@@ -20,7 +20,6 @@ Required behavior gates:
 - real-Postgres integration tests;
 - edge-runtime bundling;
 - documentation build;
-- convention/skill sync;
 - published-runtime dependency audit.
 
 `CI Summary` depends on these jobs and fails when a required job fails. Database migration checks are currently skipped because framework migrations live in generated consumer applications.
@@ -29,7 +28,7 @@ Required behavior gates:
 
 Runs nightly and on demand. It treats dependency zones differently:
 
-- the isolated `packages/core` production graph is a hard gate;
+- the isolated published ShipAPI runtime dependency graph is a hard gate;
 - the docs application and complete build/test graph are maintenance signals;
 - runtime failures notify `SLACK_SECURITY_WEBHOOK_URL` when that repository secret is configured.
 
@@ -54,7 +53,6 @@ pnpm run check
 pnpm run test
 pnpm run test:coverage
 pnpm run test:integration
-pnpm run test:parity
 pnpm run test:edge
 pnpm run test:pack
 pnpm run build
@@ -65,7 +63,7 @@ pnpm run verify
 pnpm run ci
 ```
 
-The fast default suite is Docker-free. Run the integration gate when database, storage, transaction, migration, or infrastructure behavior changes. Run parity and packaging gates when a runtime or public contract changes.
+The fast default suite is Docker-free. Run the integration gate when database, storage, transaction, migration, or infrastructure behavior changes. Run packaging and consumer gates when a runtime or public contract changes.
 
 ## Configuration
 

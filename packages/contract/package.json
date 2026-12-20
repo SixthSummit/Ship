@@ -21,6 +21,11 @@
       "import": "./lib/client.js",
       "default": "./lib/client.js"
     },
+    "./compatibility": {
+      "types": "./lib/compatibility.d.ts",
+      "import": "./lib/compatibility.js",
+      "default": "./lib/compatibility.js"
+    },
     "./manifest": {
       "types": "./lib/manifest.d.ts",
       "import": "./lib/manifest.js",
@@ -68,11 +73,18 @@
     }
   },
   "devDependencies": {
+    "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
-    "@sixthsummit/ship-hono": "workspace:^"
+    "@sixthsummit/ship-hono": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:*",
+    "@sixthsummit/ship-mail": "workspace:*",
+    "@sixthsummit/ship-realtime": "workspace:*",
+    "@sixthsummit/ship-rich-text": "workspace:*",
+    "@sixthsummit/ship-storage": "workspace:*",
+    "@sixthsummit/ship-webhooks": "workspace:*"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

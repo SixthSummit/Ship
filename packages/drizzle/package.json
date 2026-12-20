@@ -30,13 +30,37 @@
   },
   "peerDependencies": {
     "@sixthsummit/ship-core": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^",
+    "@sixthsummit/ship-mail": "workspace:^",
+    "@sixthsummit/ship-storage": "workspace:^",
+    "@sixthsummit/ship-webhooks": "workspace:^",
     "drizzle-orm": "^0.45.2"
+  },
+  "peerDependenciesMeta": {
+    "@sixthsummit/ship-jobs": {
+      "optional": true
+    },
+    "@sixthsummit/ship-mail": {
+      "optional": true
+    },
+    "@sixthsummit/ship-storage": {
+      "optional": true
+    },
+    "@sixthsummit/ship-webhooks": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@opentelemetry/sdk-metrics": "^3.0.0",
+    "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-hono": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:*",
+    "@sixthsummit/ship-mail": "workspace:*",
+    "@sixthsummit/ship-realtime": "workspace:*",
+    "@sixthsummit/ship-storage": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
+    "@sixthsummit/ship-webhooks": "workspace:*",
     "@types/pg": "^8.15.6",
     "drizzle-orm": "^0.45.2",
     "pg": "^8.16.3",
@@ -44,7 +68,7 @@
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

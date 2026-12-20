@@ -2,12 +2,12 @@ import {
   createTenantScopeAuthority,
   defineActorResolver,
   defineApp,
-  defineChannel,
   defineModule,
   operationActor,
   publicAccess,
 } from "@sixthsummit/ship-core";
 import { defineHonoCredentialAdapter } from "@sixthsummit/ship-hono";
+import { defineChannel, moduleChannels, realtimeExtension } from "@sixthsummit/ship-realtime";
 import { io, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -114,6 +114,7 @@ const settle = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 beforeAll(async () => {
   const application = defineApp({
     id: "gateway-fixture",
+    extensions: [realtimeExtension()],
     modules: [
       defineModule({
         id: "activity",
@@ -121,7 +122,7 @@ beforeAll(async () => {
         providers: [],
         imports: [],
         exports: [],
-        channels,
+        extensions: { ...moduleChannels(channels) },
       }),
     ],
   });
@@ -522,6 +523,37 @@ describe("createRealtimeGateway lifecycle", () => {
     expect(() =>
       createRealtimeGateway({
         channels: {} as never,
+        auth: { credentials, actors },
+        redis: hub.transport(),
+      }),
+    ).toThrowError(expect.objectContaining({ code: "SHIP_REALTIME_CHANNEL_INVALID" }));
+    expect(() =>
+      createRealtimeGateway({
+        channels: undefined as never,
+        auth: { credentials, actors },
+        redis: hub.transport(),
+      }),
+    ).toThrowError(expect.objectContaining({ code: "SHIP_REALTIME_CHANNEL_INVALID" }));
+    expect(() => createRealtimeGateway(null as never)).toThrowError(
+      expect.objectContaining({ code: "SHIP_REALTIME_BACKEND_INVALID" }),
+    );
+    expect(() =>
+      createRealtimeGateway({
+        channels: null as never,
+        auth: { credentials, actors },
+        redis: hub.transport(),
+      }),
+    ).toThrowError(expect.objectContaining({ code: "SHIP_REALTIME_CHANNEL_INVALID" }));
+    expect(() =>
+      createRealtimeGateway({
+        channels: [null] as never,
+        auth: { credentials, actors },
+        redis: hub.transport(),
+      }),
+    ).toThrowError(expect.objectContaining({ code: "SHIP_REALTIME_CHANNEL_INVALID" }));
+    expect(() =>
+      createRealtimeGateway({
+        channels: { kind: "ship.application" } as never,
         auth: { credentials, actors },
         redis: hub.transport(),
       }),

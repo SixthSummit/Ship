@@ -1,8 +1,8 @@
+import { cacheBackendDependency, cacheExtension, cacheOperation } from "@sixthsummit/ship-cache";
 import {
   type AnyOperation,
   anyPermission,
   authenticatedAccess,
-  cacheBackendDependency,
   createExecutor,
   defineActorResolver,
   defineApp,
@@ -2267,7 +2267,7 @@ describe("declared read cache over HTTP", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheFixtureToken },
-      cache: { ttlMs: 45_000, scope: "public", tags: ["summary"] },
+      extensions: cacheOperation({ cache: { ttlMs: 45_000, scope: "public", tags: ["summary"] } }),
       handler,
     });
 
@@ -2298,7 +2298,7 @@ describe("declared read cache over HTTP", () => {
       access: authenticatedAccess(),
       transaction: "none",
       dependencies: { cache: cacheFixtureToken },
-      cache: { ttlMs: 10_000, scope: "actor" },
+      extensions: cacheOperation({ cache: { ttlMs: 10_000, scope: "actor" } }),
       handler: () => ({ total: 1 }),
     });
     const app = createHonoAdapter(cacheFixtureApp(operation, createInMemoryCacheBackend()), {
@@ -2323,7 +2323,7 @@ describe("declared read cache over HTTP", () => {
       access: permission("fixtures:read"),
       transaction: "none",
       dependencies: { cache: cacheFixtureToken },
-      cache: { ttlMs: 30_000, scope: "public", tags: ["summary"] },
+      extensions: cacheOperation({ cache: { ttlMs: 30_000, scope: "public", tags: ["summary"] } }),
       handler: () => ({ total: 1 }),
     });
     const compiled = cacheFixtureApp(operation, createInMemoryCacheBackend());
@@ -2359,7 +2359,7 @@ describe("declared read cache over HTTP", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheFixtureToken },
-      cache: { ttlMs: 10_000, scope: "public" },
+      extensions: cacheOperation({ cache: { ttlMs: 10_000, scope: "public" } }),
       handler: () => respond(200, { total: 1 }, { headers: { "x-ship-cache": "hit" } }),
     });
     const response = await createHonoAdapter(
@@ -2380,7 +2380,11 @@ function cacheFixtureApp<const TOperation extends AnyOperation>(
     imports: [],
     exports: [],
   });
-  return defineApp({ id: "fixture-api", modules: [module] });
+  return defineApp({
+    id: "fixture-api",
+    modules: [module],
+    extensions: [cacheExtension()],
+  });
 }
 
 function fixtureApp<const TOperation extends AnyOperation>(operation: TOperation) {
@@ -2391,7 +2395,11 @@ function fixtureApp<const TOperation extends AnyOperation>(operation: TOperation
     imports: [],
     exports: [],
   });
-  return defineApp({ id: "fixture-api", modules: [module] });
+  return defineApp({
+    id: "fixture-api",
+    modules: [module],
+    extensions: [cacheExtension()],
+  });
 }
 
 function securedOperation<TAccess extends OperationAccess>(access: TAccess) {

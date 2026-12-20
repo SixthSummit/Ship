@@ -1,41 +1,16 @@
 import type { OperationActor, OperationActorInput, OperationIdentity } from "./actor.js";
 import { isOperationActor, isOperationIdentity, normalizeOperationActor } from "./actor.js";
 import type { CompiledApplication } from "./application.js";
-import type { AttachmentCapability } from "./attachment.js";
-import { isAttachmentCapability, isAttachmentDependencyToken } from "./attachment.js";
-import type { CacheBackend } from "./cache.js";
-import {
-  cacheScopeKey,
-  canonicalJson,
-  createSingleFlight,
-  deriveCacheKey,
-  isCacheBackend,
-  isCacheBackendDependencyToken,
-  isCachedOperationResult,
-  scopedCacheTag,
-} from "./cache.js";
-import { CACHE_INVALIDATION_INTENT_ID, cacheInvalidationOutbox } from "./cache-invalidation.js";
 import {
   type DependencyBindings,
-  type DependencyToken,
+  isExtensionDependencyToken,
   isUnitOfWork,
   isUnitOfWorkDependencyToken,
   type UnitOfWork,
 } from "./dependency.js";
+import type { AnyKernelExtension } from "./extension.js";
 import type { IdempotencyStore, StoredIdempotentResult } from "./idempotency.js";
 import { isIdempotencyStore, isStoredIdempotentResult } from "./idempotency.js";
-import type { LockLease, LockProvider } from "./job.js";
-import {
-  createJobEnqueuer,
-  isJob,
-  isJobBackend,
-  isJobDependencyToken,
-  isJobEnqueueDependencyToken,
-  isLockProvider,
-  JOB_BACKEND_ID,
-  JOB_INPUT_LOCATION,
-  JOB_LOCK_PROVIDER_ID,
-} from "./job.js";
 import type { AnyModule } from "./module.js";
 import type {
   AnyOperation,
@@ -50,14 +25,7 @@ import type { OperationErrorDefinition, OperationErrorDetails } from "./operatio
 import { OperationFailure, validateOperationFailureHeaders } from "./operation-error.js";
 import { createOutboxWriter, isOutboxBackend, isOutboxDependencyToken } from "./outbox.js";
 import type { AnyProvider } from "./provider.js";
-import { isChannelPublicationToken } from "./realtime.js";
-import {
-  createOutboxChannelPublisher,
-  findRealtimePublicationOutbox,
-} from "./realtime-publication.js";
-import { isRichTextCapability, isRichTextDependencyToken } from "./rich-text.js";
 import type { RuntimeSchema, SchemaIssue } from "./schema.js";
-import { isTenantScope } from "./tenant.js";
 
 export interface OperationRunOptions {
   /** An actor without `kind` (built on ship-core 1.0) runs as a human actor. */
@@ -86,8 +54,8 @@ export interface OperationSuccessResult<TStatus extends number = number, TData =
   readonly data: TData;
   readonly requestId: string;
   readonly headers?: Readonly<Record<string, string>>;
-  /** Present only on operations that declare a read cache. */
-  readonly cache?: "hit" | "miss";
+  /** Extension-owned execution metadata attached by `wrapExecution` or `wrapTransaction`. */
+  readonly extensions?: Readonly<Record<string, unknown>>;
   /** Present when the executor replayed a stored idempotent result instead of running the handler. */
   readonly replayed?: true;
   /**
@@ -130,8 +98,7 @@ export type FrameworkOperationFailure =
         readonly requiredActorKind?: "system" | "provider";
       }
     >
-  | OperationFailureResult<409, "IDEMPOTENT_IN_FLIGHT", { readonly idempotencyKey: string }>
-  | OperationFailureResult<409, "JOB_LOCK_HELD", { readonly jobId: string; readonly key: string }>;
+  | OperationFailureResult<409, "IDEMPOTENT_IN_FLIGHT", { readonly idempotencyKey: string }>;
 
 type OperationFromApp<
   TApp extends CompiledApplication<string, readonly AnyModule[]>,
@@ -260,22 +227,14 @@ export type OperationExecutionDiagnosticCode =
   | "SHIP_OPERATION_IDEMPOTENCY_STORE_UNAVAILABLE"
   | "SHIP_OPERATION_OUTBOX_BACKEND_INVALID"
   | "SHIP_OPERATION_OUTBOX_SCOPE_MISSING"
-  | "SHIP_OPERATION_ATTACHMENT_CAPABILITY_INVALID"
-  | "SHIP_OPERATION_RICH_TEXT_CAPABILITY_INVALID"
-  | "SHIP_OPERATION_PUBLICATION_OUTBOX_MISSING"
-  | "SHIP_OPERATION_CACHE_BACKEND_INVALID"
-  | "SHIP_OPERATION_CACHE_KEY_INVALID"
-  | "SHIP_OPERATION_CACHE_TENANT_INVALID"
-  | "SHIP_OPERATION_CACHE_ACTOR_INVALID"
-  | "SHIP_OPERATION_CACHE_INVALIDATION_BACKEND_INVALID"
-  | "SHIP_OPERATION_JOB_BACKEND_INVALID"
-  | "SHIP_OPERATION_JOB_LOCK_PROVIDER_INVALID"
-  | "SHIP_OPERATION_JOB_KEY_INVALID"
   | "SHIP_OPERATION_HANDLER_FAILED"
   | "SHIP_OPERATION_STREAM_SINK_MISSING"
   | "SHIP_OPERATION_STREAM_FRAME_SCHEMA_FAILED"
   | "SHIP_OPERATION_STREAM_FRAME_INVALID"
-  | "SHIP_OPERATION_STREAM_CLOSED";
+  | "SHIP_OPERATION_STREAM_CLOSED"
+  | "SHIP_OPERATION_EXTENSION_BIND_FAILED"
+  | "SHIP_OPERATION_EXTENSION_FAILED"
+  | (string & {});
 
 export class OperationExecutionError extends Error {
   readonly code: OperationExecutionDiagnosticCode;
@@ -302,12 +261,95 @@ export class OperationExecutionError extends Error {
   }
 }
 
+export type OutputValidationMode = "strict" | "shadow" | "strict-in-dev";
+
+export interface OutputValidationMismatchEvent {
+  readonly operationId: string;
+  readonly status: number;
+  readonly requestId: string;
+  readonly issues: readonly ValidationIssue[];
+  readonly mode: "strict" | "shadow";
+}
+
+export interface DevelopmentDiagnosticGuardOptions {
+  /** Override for `process.env.NODE_ENV` (used in tests and non-Node runtimes). */
+  readonly nodeEnv?: string;
+}
+
+export interface CreateExecutorOptions {
+  /**
+   * Controls runtime output schema validation on operation success results.
+   *
+   * - `"strict"` (default): throws `SHIP_OPERATION_OUTPUT_INVALID` on mismatch.
+   * - `"shadow"`: reports mismatches via `onOutputValidationMismatch` without failing requests.
+   * - `"strict-in-dev"`: enforces `"strict"` outside production and falls back to `"shadow"`
+   *   when `NODE_ENV === "production"`.
+   */
+  readonly outputValidation?: OutputValidationMode;
+  /** Observer invoked inside a `try/catch` whenever output validation finds schema issues. */
+  readonly onOutputValidationMismatch?: (event: OutputValidationMismatchEvent) => void;
+  /** Override for `process.env.NODE_ENV` when evaluating `"strict-in-dev"`. */
+  readonly nodeEnv?: string;
+}
+
+interface ResolvedOutputValidationPolicy {
+  readonly mode: "strict" | "shadow";
+  readonly onMismatch?: (event: OutputValidationMismatchEvent) => void;
+}
+
+const TRUTHY_FLAG_VALUES = new Set(["1", "true", "yes", "on"]);
+
+/**
+ * Code-level guard ensuring development-only diagnostics can never be enabled
+ * in production by a stray environment flag.
+ */
+export function isDevelopmentDiagnosticEnabled(
+  flag: boolean | string | undefined,
+  options: DevelopmentDiagnosticGuardOptions = {},
+): boolean {
+  const nodeEnv =
+    options.nodeEnv !== undefined
+      ? options.nodeEnv
+      : typeof process !== "undefined"
+        ? process.env?.NODE_ENV
+        : undefined;
+  if (nodeEnv === "production") return false;
+  if (typeof flag === "boolean") return flag;
+  if (typeof flag === "string") return TRUTHY_FLAG_VALUES.has(flag.trim().toLowerCase());
+  return false;
+}
+
+function resolveOutputValidationPolicy(
+  options: CreateExecutorOptions,
+): ResolvedOutputValidationPolicy {
+  const configured = options.outputValidation ?? "strict";
+  const mode: "strict" | "shadow" =
+    configured === "strict-in-dev"
+      ? isDevelopmentDiagnosticEnabled(true, { nodeEnv: options.nodeEnv })
+        ? "strict"
+        : "shadow"
+      : configured;
+  return {
+    mode,
+    ...(options.onOutputValidationMismatch
+      ? { onMismatch: options.onOutputValidationMismatch }
+      : {}),
+  };
+}
+
 export function createExecutor<
   const TApp extends CompiledApplication<string, readonly AnyModule[]>,
->(app: TApp): ApplicationExecutor<TApp> {
+>(app: TApp, options: CreateExecutorOptions = {}): ApplicationExecutor<TApp> {
+  const outputPolicy = resolveOutputValidationPolicy(options);
   const singletonProviders = new Map<string, Promise<unknown>>();
-  const operationVersions = new Map<string, Promise<string>>();
-  const localSingleFlight = createSingleFlight();
+  const extensionStores = new Map<string, Map<string, unknown>>();
+  const storeForExtension = (extensionId: string): Map<string, unknown> => {
+    const existing = extensionStores.get(extensionId);
+    if (existing) return existing;
+    const created = new Map<string, unknown>();
+    extensionStores.set(extensionId, created);
+    return created;
+  };
 
   const run = async (
     operationId: string,
@@ -355,31 +397,7 @@ export function createExecutor<
       ...(options.signal ? { signal: options.signal } : {}),
     });
 
-    const lock = await acquireJobLock(
-      app,
-      operation,
-      parsedInput.value,
-      operationProviders,
-      singletonProviders,
-    );
-    if (lock?.status === "held") {
-      return Object.freeze({
-        ok: false as const,
-        status: 409 as const,
-        error: Object.freeze({
-          code: "JOB_LOCK_HELD" as const,
-          message: "Another runner holds the lock for this job key",
-          details: Object.freeze({ jobId: operation.id, key: lock.key }),
-        }),
-        requestId,
-      });
-    }
-
-    try {
-      return await runOperation(operation, parsedInput.value, context, operationProviders, stream);
-    } finally {
-      if (lock?.status === "acquired") await lock.release();
-    }
+    return await runOperation(operation, parsedInput.value, context, operationProviders, stream);
   };
 
   const runOperation = async (
@@ -400,15 +418,9 @@ export function createExecutor<
     /** Set only when the operation declares a transaction retry policy. */
     let transactionAttempts: number | undefined;
     try {
-      const idempotency = await prepareIdempotency(
-        app,
-        operation,
-        parsedInput.value,
-        operationProviders,
-        singletonProviders,
-      );
-
-      const runOperation = async (): Promise<OperationSuccessResult | OperationFailureResult> => {
+      const runInside = async (
+        idempotency: PreparedIdempotency | undefined,
+      ): Promise<OperationSuccessResult | OperationFailureResult> => {
         if (transactionMode(operation) === "none") {
           return await runWithIdempotency(operation, idempotency, undefined, requestId, () =>
             invokeOperation(
@@ -418,6 +430,7 @@ export function createExecutor<
               context,
               operationProviders,
               singletonProviders,
+              outputPolicy,
               undefined,
               stream,
             ),
@@ -450,46 +463,95 @@ export function createExecutor<
         }
 
         const policy = transactionPolicy(operation);
-        const work = (capabilities: unknown) =>
+        const makeWork = (attemptNumber: number) => (capabilities: unknown) =>
           runWithIdempotency(
             operation,
             idempotency,
             capabilities as object,
             requestId,
             async () => {
-              const result = await invokeOperation(
-                app,
-                operation,
-                parsedInput.value,
-                context,
-                operationProviders,
-                singletonProviders,
-                new Map([[unitOfWorkToken.id, capabilities]]),
-                stream,
-              );
-              // Inside the transaction: the purge intent commits with the
-              // change it describes, and a rollback leaves no intent.
-              await recordCacheInvalidation(
-                app,
-                operation,
-                parsedInput.value,
-                context,
-                capabilities as object,
-                operationProviders,
-                singletonProviders,
-              );
-              return result;
+              const scope =
+                typeof capabilities === "object" && capabilities !== null
+                  ? capabilities
+                  : Object.freeze({});
+              const invoke = (): Promise<OperationSuccessResult> =>
+                invokeOperation(
+                  app,
+                  operation,
+                  parsedInput.value,
+                  context,
+                  operationProviders,
+                  singletonProviders,
+                  outputPolicy,
+                  new Map([[unitOfWorkToken.id, capabilities]]),
+                  stream,
+                );
+              const wrappedInvoke = appExtensions(app)
+                .filter(
+                  (
+                    extension,
+                  ): extension is AnyKernelExtension & {
+                    readonly wrapTransaction: NonNullable<AnyKernelExtension["wrapTransaction"]>;
+                  } => typeof extension.wrapTransaction === "function",
+                )
+                .reduceRight<() => Promise<OperationSuccessResult>>(
+                  (next, extension) => async () => {
+                    try {
+                      return await extension.wrapTransaction(
+                        {
+                          app,
+                          operation,
+                          input: parsedInput.value,
+                          context,
+                          state: extensionStateFor(app, extension.id) as never,
+                          getExtensionState: (id) => extensionStateFor(app, id),
+                          resolveProvider: (providerId) =>
+                            resolveProvider(
+                              app,
+                              operation,
+                              providerId,
+                              operationProviders,
+                              singletonProviders,
+                            ),
+                          executorStore: storeForExtension(extension.id),
+                          scope,
+                          transactionMode: policy.mode as "read" | "write",
+                          attempt: attemptNumber,
+                        },
+                        next,
+                      );
+                    } catch (error) {
+                      if (
+                        error instanceof OperationExecutionError ||
+                        error instanceof OperationFailure
+                      ) {
+                        throw error;
+                      }
+                      throw new OperationExecutionError(
+                        "SHIP_OPERATION_EXTENSION_FAILED",
+                        `extension ${JSON.stringify(extension.id)} wrapTransaction failed while running operation ${JSON.stringify(operation.id)}`,
+                        { operationId: operation.id, cause: error },
+                      );
+                    }
+                  },
+                  invoke,
+                );
+              return await wrappedInvoke();
             },
           );
         // Only a non-default isolation level reaches the unit of work. The
         // default keeps the two-argument call, so a unit of work written or
         // doubled against that form sees exactly what it did before.
-        const attempt = (): Promise<OperationSuccessResult | OperationFailureResult> =>
-          policy.isolation === "read committed"
+        const attempt = (
+          attemptNumber: number,
+        ): Promise<OperationSuccessResult | OperationFailureResult> => {
+          const work = makeWork(attemptNumber);
+          return policy.isolation === "read committed"
             ? controller.run(policy.mode as "read" | "write", work)
             : controller.run(policy.mode as "read" | "write", work, {
                 isolation: policy.isolation,
               });
+        };
 
         // Each attempt opens a fresh unit of work. The handler, its idempotency
         // claim and its outbox and invalidation intents all live inside that
@@ -497,7 +559,7 @@ export function createExecutor<
         // every effect runs once, after the attempt that commits.
         for (let attempts = 1; ; attempts += 1) {
           try {
-            const result = await attempt();
+            const result = await attempt(attempts);
             if (!policy.retry) return result;
             transactionAttempts = attempts;
             return Object.freeze({ ...result, attempts });
@@ -524,47 +586,75 @@ export function createExecutor<
         }
       };
 
-      const cache = await prepareCache(
-        app,
-        operation,
-        parsedInput.value,
-        context,
-        operationProviders,
-        singletonProviders,
-        operationVersions,
-      );
-      if (!cache) return await runOperation();
+      const coreExecute = async (): Promise<OperationSuccessResult | OperationFailureResult> => {
+        try {
+          const idempotency = await prepareIdempotency(
+            app,
+            operation,
+            parsedInput.value,
+            operationProviders,
+            singletonProviders,
+          );
+          return await runInside(idempotency);
+        } catch (error) {
+          if (error instanceof OperationFailure) {
+            const failure = await handleDeclaredFailure(operation, error, requestId);
+            return transactionAttempts === undefined
+              ? failure
+              : Object.freeze({ ...failure, attempts: transactionAttempts });
+          }
+          throw error;
+        }
+      };
 
-      const stored = await cache.backend.get(cache.key);
-      if (isCachedOperationResult(stored)) {
-        return Object.freeze({
-          ok: true as const,
-          status: stored.status,
-          data: stored.data,
-          requestId,
-          ...(stored.headers ? { headers: stored.headers } : {}),
-          cache: "hit" as const,
-        });
-      }
-      const gate = cache.backend.singleFlight
-        ? cache.backend.singleFlight.bind(cache.backend)
-        : localSingleFlight;
-      return await gate(cache.key, async () => {
-        const result = await runOperation();
-        // Only declared successes are stored; a declared failure raises
-        // OperationFailure and never reaches this point.
-        if (!result.ok) return result;
-        await cache.backend.set(
-          cache.key,
-          {
-            status: result.status,
-            data: result.data,
-            ...(result.headers ? { headers: result.headers } : {}),
-          },
-          { ttlMs: cache.ttlMs, ...(cache.tags.length > 0 ? { tags: cache.tags } : {}) },
-        );
-        return Object.freeze({ ...result, cache: "miss" as const });
-      });
+      const executionWrappers = appExtensions(app).filter(
+        (
+          extension,
+        ): extension is AnyKernelExtension & {
+          readonly wrapExecution: NonNullable<AnyKernelExtension["wrapExecution"]>;
+        } => typeof extension.wrapExecution === "function",
+      );
+      if (executionWrappers.length === 0) return await coreExecute();
+
+      const wrappedExecute = executionWrappers.reduceRight<
+        () => Promise<OperationSuccessResult | OperationFailureResult>
+      >(
+        (next, extension) => async () => {
+          try {
+            return await extension.wrapExecution(
+              {
+                app,
+                operation,
+                input: parsedInput.value,
+                context,
+                state: extensionStateFor(app, extension.id) as never,
+                getExtensionState: (id) => extensionStateFor(app, id),
+                resolveProvider: (providerId) =>
+                  resolveProvider(
+                    app,
+                    operation,
+                    providerId,
+                    operationProviders,
+                    singletonProviders,
+                  ),
+                executorStore: storeForExtension(extension.id),
+              },
+              next,
+            );
+          } catch (error) {
+            if (error instanceof OperationExecutionError || error instanceof OperationFailure) {
+              throw error;
+            }
+            throw new OperationExecutionError(
+              "SHIP_OPERATION_EXTENSION_FAILED",
+              `extension ${JSON.stringify(extension.id)} wrapExecution failed while running operation ${JSON.stringify(operation.id)}`,
+              { operationId: operation.id, cause: error },
+            );
+          }
+        },
+        coreExecute,
+      );
+      return await wrappedExecute();
     } catch (error) {
       if (error instanceof OperationExecutionError) throw error;
       if (error instanceof OperationFailure) {
@@ -613,6 +703,7 @@ async function invokeOperation(
   }>,
   operationProviders: Map<string, Promise<unknown>>,
   singletonProviders: Map<string, Promise<unknown>>,
+  outputPolicy: ResolvedOutputValidationPolicy,
   scopedCapabilities?: ReadonlyMap<string, unknown>,
   stream?: StreamArguments,
 ): Promise<OperationSuccessResult> {
@@ -651,7 +742,7 @@ async function invokeOperation(
     stream?.close();
   }
   throwIfAborted(operation.id, context.signal);
-  const result = await validateSuccess(operation, handlerResult, context.requestId);
+  const result = await validateSuccess(operation, handlerResult, context.requestId, outputPolicy);
   throwIfAborted(operation.id, context.signal);
   return result;
 }
@@ -848,6 +939,7 @@ async function validateSuccess(
   operation: AnyOperation,
   handlerResult: unknown,
   requestId: string,
+  outputPolicy: ResolvedOutputValidationPolicy,
 ): Promise<OperationSuccessResult> {
   const explicit = isExplicitOperationResponse(handlerResult);
   const status = explicit ? handlerResult.status : operation.successStatus;
@@ -884,13 +976,35 @@ async function validateSuccess(
     );
   }
   if ("issues" in result && result.issues !== undefined) {
+    const issues = Object.freeze(result.issues.map((issue) => normalizeIssue(issue)));
+    if (outputPolicy.onMismatch) {
+      try {
+        outputPolicy.onMismatch(
+          Object.freeze({
+            operationId: operation.id,
+            status,
+            requestId,
+            issues,
+            mode: outputPolicy.mode,
+          }),
+        );
+      } catch {
+        // Diagnostic reporters must never break the request path.
+      }
+    }
+    if (outputPolicy.mode === "shadow") {
+      return Object.freeze({
+        ok: true,
+        status,
+        data: body,
+        requestId,
+        ...(explicit && handlerResult.headers ? { headers: handlerResult.headers } : {}),
+      });
+    }
     throw new OperationExecutionError(
       "SHIP_OPERATION_OUTPUT_INVALID",
       `operation ${JSON.stringify(operation.id)} returned data that does not match status ${status}`,
-      {
-        operationId: operation.id,
-        issues: result.issues.map((issue) => normalizeIssue(issue)),
-      },
+      { operationId: operation.id, issues },
     );
   }
   if (operation.transport?.metadata?.response === "redirect" && result.value !== undefined) {
@@ -1021,115 +1135,6 @@ async function resolveBindings(
       services[name] = scopedCapabilities.get(token.id);
       continue;
     }
-    if (isAttachmentDependencyToken(token)) {
-      const capability = await resolveProvider(
-        app,
-        operation,
-        token.id,
-        operationProviders,
-        singletonProviders,
-      );
-      if (!isAttachmentCapability(capability) || capability.attachmentId !== token.attachmentId) {
-        throw new OperationExecutionError(
-          "SHIP_OPERATION_ATTACHMENT_CAPABILITY_INVALID",
-          `provider ${JSON.stringify(token.id)} did not create an attachment capability for ${JSON.stringify(token.attachmentId)}`,
-          { operationId: operation.id, providerId: token.id },
-        );
-      }
-      // The capability joins the running transaction (when there is one) so
-      // attach/detach bookkeeping and purge intents commit with the record.
-      const scope = scopedCapabilities?.values().next().value;
-      services[name] = capability.withScope(
-        typeof scope === "object" && scope !== null ? scope : undefined,
-      );
-      continue;
-    }
-    if (isRichTextDependencyToken(token)) {
-      const capability = await resolveProvider(
-        app,
-        operation,
-        token.id,
-        operationProviders,
-        singletonProviders,
-      );
-      if (!isRichTextCapability(capability) || capability.fieldId !== token.fieldId) {
-        throw new OperationExecutionError(
-          "SHIP_OPERATION_RICH_TEXT_CAPABILITY_INVALID",
-          `provider ${JSON.stringify(token.id)} did not create a rich text capability for ${JSON.stringify(token.fieldId)}`,
-          { operationId: operation.id, providerId: token.id },
-        );
-      }
-      const rawScope = scopedCapabilities?.values().next().value;
-      const scope = typeof rawScope === "object" && rawScope !== null ? rawScope : undefined;
-      // Embedded objects are attached and detached through the field's own
-      // attachment capability in the same transaction, so purge follows the
-      // owning record (ADR-0022).
-      let attachments: ReturnType<AttachmentCapability["withScope"]> | undefined;
-      if (capability.attachmentId !== undefined) {
-        const attachmentProviderId = `${capability.attachmentId}.attachment`;
-        const attachmentCapability = await resolveProvider(
-          app,
-          operation,
-          attachmentProviderId,
-          operationProviders,
-          singletonProviders,
-        );
-        if (
-          !isAttachmentCapability(attachmentCapability) ||
-          attachmentCapability.attachmentId !== capability.attachmentId
-        ) {
-          throw new OperationExecutionError(
-            "SHIP_OPERATION_ATTACHMENT_CAPABILITY_INVALID",
-            `provider ${JSON.stringify(attachmentProviderId)} did not create an attachment capability for ${JSON.stringify(capability.attachmentId)}`,
-            { operationId: operation.id, providerId: attachmentProviderId },
-          );
-        }
-        attachments = attachmentCapability.withScope(scope);
-      }
-      services[name] = capability.withScope(scope, attachments);
-      continue;
-    }
-    if (isJobDependencyToken(token)) {
-      if (token.role === "lock") {
-        const lockProvider = await resolveProvider(
-          app,
-          operation,
-          token.id,
-          operationProviders,
-          singletonProviders,
-        );
-        if (!isLockProvider(lockProvider)) {
-          throw new OperationExecutionError(
-            "SHIP_OPERATION_JOB_LOCK_PROVIDER_INVALID",
-            `provider ${JSON.stringify(token.id)} did not create a lock provider`,
-            { operationId: operation.id, providerId: token.id },
-          );
-        }
-        services[name] = lockProvider;
-        continue;
-      }
-      const backend = await resolveProvider(
-        app,
-        operation,
-        JOB_BACKEND_ID,
-        operationProviders,
-        singletonProviders,
-      );
-      if (!isJobBackend(backend)) {
-        throw new OperationExecutionError(
-          "SHIP_OPERATION_JOB_BACKEND_INVALID",
-          `provider ${JSON.stringify(JOB_BACKEND_ID)} did not create a job backend`,
-          { operationId: operation.id, providerId: JOB_BACKEND_ID },
-        );
-      }
-      if (isJobEnqueueDependencyToken(token)) {
-        const enqueuer = createJobEnqueuer(token.job, backend);
-        services[name] = token.adapt ? token.adapt(enqueuer) : enqueuer;
-        continue;
-      }
-      services[name] = backend;
-      continue;
-    }
     if (isOutboxDependencyToken(token)) {
       const backend = await resolveProvider(
         app,
@@ -1160,12 +1165,39 @@ async function resolveBindings(
       services[name] = createOutboxWriter(token.outbox, backend, scope);
       continue;
     }
-    if (isChannelPublicationToken(token) && transactionMode(operation) === "write") {
-      services[name] = await resolveOutboxChannelPublisher(
+    if (isExtensionDependencyToken(token)) {
+      const extension = appExtensions(app).find((candidate) => candidate.id === token.extensionId);
+      if (extension?.bindDependency) {
+        const rawScope = scopedCapabilities?.values().next().value;
+        const scope = typeof rawScope === "object" && rawScope !== null ? rawScope : undefined;
+        try {
+          services[name] = await extension.bindDependency({
+            app,
+            operation,
+            name,
+            token,
+            state: extensionStateFor(app, extension.id) as never,
+            getExtensionState: (id) => extensionStateFor(app, id),
+            ...(scope ? { scope } : {}),
+            resolveProvider: (providerId) =>
+              resolveProvider(app, operation, providerId, operationProviders, singletonProviders),
+          });
+        } catch (error) {
+          if (error instanceof OperationExecutionError || error instanceof OperationFailure) {
+            throw error;
+          }
+          throw new OperationExecutionError(
+            "SHIP_OPERATION_EXTENSION_BIND_FAILED",
+            `extension ${JSON.stringify(extension.id)} failed to bind dependency ${JSON.stringify(token.id)} for operation ${JSON.stringify(operation.id)}`,
+            { operationId: operation.id, providerId: token.providerId ?? token.id, cause: error },
+          );
+        }
+        continue;
+      }
+      services[name] = await resolveProvider(
         app,
         operation,
-        token,
-        scopedCapabilities,
+        token.providerId ?? token.id,
         operationProviders,
         singletonProviders,
       );
@@ -1180,53 +1212,6 @@ async function resolveBindings(
     );
   }
   return Object.freeze(services);
-}
-
-/**
- * A write operation publishes through the framework publication outbox: the
- * bound channel token resolves to a publisher that records an intent in the
- * active unit of work instead of the immediate publisher the module provides.
- */
-async function resolveOutboxChannelPublisher(
-  app: CompiledApplication<string, readonly AnyModule[]>,
-  operation: AnyOperation,
-  token: DependencyToken & { readonly channelId: string },
-  scopedCapabilities: ReadonlyMap<string, unknown> | undefined,
-  operationProviders: Map<string, Promise<unknown>>,
-  singletonProviders: Map<string, Promise<unknown>>,
-): Promise<unknown> {
-  const channel = operation.publishes.find((candidate) => candidate.id === token.channelId);
-  const outbox = findRealtimePublicationOutbox(app);
-  if (!channel || !outbox) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_PUBLICATION_OUTBOX_MISSING",
-      `operation ${JSON.stringify(operation.id)} publishes to ${JSON.stringify(token.channelId)} without a mounted realtime publication module`,
-      { operationId: operation.id, providerId: token.id },
-    );
-  }
-  const backend = await resolveProvider(
-    app,
-    operation,
-    outbox.writer.id,
-    operationProviders,
-    singletonProviders,
-  );
-  const scope = scopedCapabilities?.values().next().value;
-  if (!isOutboxBackend(backend) || backend.outboxId !== outbox.id) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_OUTBOX_BACKEND_INVALID",
-      `provider ${JSON.stringify(outbox.writer.id)} did not create the realtime publication outbox backend`,
-      { operationId: operation.id, providerId: outbox.writer.id },
-    );
-  }
-  if (typeof scope !== "object" || scope === null) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_OUTBOX_SCOPE_MISSING",
-      `publication to ${JSON.stringify(token.channelId)} was requested outside an active write transaction`,
-      { operationId: operation.id, providerId: token.id },
-    );
-  }
-  return createOutboxChannelPublisher(channel, createOutboxWriter(outbox, backend, scope));
 }
 
 async function resolveProvider(
@@ -1279,337 +1264,6 @@ async function resolveProvider(
     if (cache.get(providerId) === created) cache.delete(providerId);
     throw error;
   }
-}
-
-interface PreparedCache {
-  readonly backend: CacheBackend;
-  readonly key: string;
-  readonly ttlMs: number;
-  readonly tags: readonly string[];
-}
-
-/**
- * Resolves the declared cache policy into a framework-derived key. The scope
- * component is the actor id, the identifier of an authentic TenantScope, or
- * "public"; a consumer never supplies a raw key.
- */
-async function prepareCache(
-  app: CompiledApplication<string, readonly AnyModule[]>,
-  operation: AnyOperation,
-  input: Readonly<Record<string, unknown>>,
-  context: Readonly<{ requestId: string; actor?: OperationActor }>,
-  operationProviders: Map<string, Promise<unknown>>,
-  singletonProviders: Map<string, Promise<unknown>>,
-  versions: Map<string, Promise<string>>,
-): Promise<PreparedCache | undefined> {
-  const declaration = operation.cache;
-  if (!declaration) return undefined;
-  // Streams bypass the read cache: frames are delivered to the adapter sink as
-  // they are emitted and can never be stored or replayed. compileApp rejects the
-  // combination (SHIP_OPERATION_STREAM_CACHE_FORBIDDEN); this guard keeps the
-  // executor conservative for any operation graph that bypassed compilation.
-  if (operation.transport?.response?.mode === "stream") return undefined;
-
-  const token = Object.values(operation.dependencies).find(isCacheBackendDependencyToken);
-  if (!token) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_BACKEND_INVALID",
-      `cached operation ${JSON.stringify(operation.id)} has no cache backend dependency after compilation`,
-      { operationId: operation.id },
-    );
-  }
-  const backend = await resolveProvider(
-    app,
-    operation,
-    token.id,
-    operationProviders,
-    singletonProviders,
-  );
-  if (!isCacheBackend(backend)) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_BACKEND_INVALID",
-      `provider ${JSON.stringify(token.id)} did not create a cache backend`,
-      { operationId: operation.id, providerId: token.id },
-    );
-  }
-
-  let scopeKey: string;
-  try {
-    if (declaration.scope === "tenant") {
-      const tenant = await (
-        declaration.tenant as (arguments_: unknown) => unknown | Promise<unknown>
-      )({ input, context });
-      scopeKey = cacheScopeKey("tenant", tenant as never);
-    } else {
-      scopeKey = cacheScopeKey(declaration.scope, context.actor);
-    }
-  } catch (error) {
-    if (error instanceof OperationFailure || error instanceof OperationExecutionError) throw error;
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_TENANT_INVALID",
-      `operation ${JSON.stringify(operation.id)} could not derive an authentic cache scope`,
-      { operationId: operation.id, cause: error },
-    );
-  }
-
-  let vary: readonly string[] = [];
-  if (declaration.vary) {
-    const derived = (declaration.vary as (value: unknown, subject: unknown) => unknown)(input, {
-      actor: context.actor,
-      context,
-    });
-    if (!Array.isArray(derived) || derived.some((item) => typeof item !== "string")) {
-      throw new OperationExecutionError(
-        "SHIP_OPERATION_CACHE_KEY_INVALID",
-        `operation ${JSON.stringify(operation.id)} cache vary(input) must return an array of strings`,
-        { operationId: operation.id, providerId: token.id },
-      );
-    }
-    vary = derived as readonly string[];
-  }
-
-  let key: string;
-  try {
-    key = await deriveCacheKey({
-      operationId: operation.id,
-      version: await operationVersion(app, operation, versions),
-      scopeKey,
-      input,
-      vary,
-    });
-  } catch (error) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_KEY_INVALID",
-      `operation ${JSON.stringify(operation.id)} cache key could not be derived from its validated input`,
-      { operationId: operation.id, providerId: token.id, cause: error },
-    );
-  }
-
-  // An actor- or tenant-scoped entry is indexed under its plain tags and under
-  // each tag qualified by its scope key, so a write may purge one subject's
-  // entries or every subject's.
-  const declaredTags = declaration.tags ?? [];
-  const tags =
-    declaration.scope === "public"
-      ? [...declaredTags]
-      : [...declaredTags, ...declaredTags.map((tag) => scopedCacheTag(tag, scopeKey))];
-  return {
-    backend,
-    key,
-    ttlMs: declaration.ttlMs,
-    tags: Object.freeze(tags),
-  };
-}
-
-/** Busts every key of an operation whose declaration or schemas changed. */
-function operationVersion(
-  app: CompiledApplication<string, readonly AnyModule[]>,
-  operation: AnyOperation,
-  versions: Map<string, Promise<string>>,
-): Promise<string> {
-  const existing = versions.get(operation.id);
-  if (existing) return existing;
-  const node = app.graph.operations.find((candidate) => candidate.id === operation.id);
-  const created = deriveCacheKey({
-    operationId: operation.id,
-    version: app.id,
-    scopeKey: "graph",
-    input: JSON.parse(canonicalJson(node ?? { id: operation.id })) as unknown,
-  });
-  versions.set(operation.id, created);
-  return created;
-}
-
-/**
- * Records one durable purge intent per declared tag inside the active write
- * transaction. Nothing is purged here: the mounted cache-invalidation
- * dispatcher performs the purge after the transaction commits.
- */
-async function recordCacheInvalidation(
-  app: CompiledApplication<string, readonly AnyModule[]>,
-  operation: AnyOperation,
-  input: Readonly<Record<string, unknown>>,
-  context: Readonly<{ requestId: string; actor?: OperationActor }>,
-  scope: object,
-  operationProviders: Map<string, Promise<unknown>>,
-  singletonProviders: Map<string, Promise<unknown>>,
-): Promise<void> {
-  const invalidations = operation.invalidates ?? [];
-  if (invalidations.length === 0) return;
-  const providerId = cacheInvalidationOutbox.backend.id;
-  const backend = await resolveProvider(
-    app,
-    operation,
-    providerId,
-    operationProviders,
-    singletonProviders,
-  );
-  if (!isOutboxBackend(backend) || backend.outboxId !== cacheInvalidationOutbox.id) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_INVALIDATION_BACKEND_INVALID",
-      `provider ${JSON.stringify(providerId)} did not create the cache-invalidation outbox backend`,
-      { operationId: operation.id, providerId },
-    );
-  }
-  const writer = createOutboxWriter(cacheInvalidationOutbox, backend, scope);
-  for (const invalidation of invalidations) {
-    if (invalidation.scope === "global") {
-      await writer.enqueue(CACHE_INVALIDATION_INTENT_ID, { tag: invalidation.tag });
-      continue;
-    }
-    const scope =
-      invalidation.scope === "actor"
-        ? resolveInvalidationActor(operation, invalidation, context)
-        : await resolveInvalidationTenant(operation, invalidation, input, context);
-    await writer.enqueue(CACHE_INVALIDATION_INTENT_ID, { tag: invalidation.tag, scope });
-  }
-}
-
-/** The scope key an actor-scoped purge is narrowed to: the write's own actor. */
-function resolveInvalidationActor(
-  operation: AnyOperation,
-  invalidation: { readonly tag: string },
-  context: Readonly<{ requestId: string; actor?: OperationActor }>,
-): string {
-  try {
-    return cacheScopeKey("actor", context.actor);
-  } catch (error) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_ACTOR_INVALID",
-      `operation ${JSON.stringify(operation.id)} invalidates tag ${JSON.stringify(invalidation.tag)} per actor but ran without an authenticated actor`,
-      { operationId: operation.id, cause: error },
-    );
-  }
-}
-
-/**
- * Derives the scope key a tenant-scoped purge is narrowed to. The declaration
- * must return an authentic TenantScope, exactly as `cache.tenant` must; a raw
- * id or a denied actor fails the write before anything is recorded.
- */
-async function resolveInvalidationTenant(
-  operation: AnyOperation,
-  invalidation: { readonly tag: string; readonly tenant?: unknown },
-  input: Readonly<Record<string, unknown>>,
-  context: Readonly<{ requestId: string; actor?: OperationActor }>,
-): Promise<string> {
-  let tenant: unknown;
-  try {
-    tenant = await (invalidation.tenant as (arguments_: unknown) => unknown | Promise<unknown>)({
-      input,
-      context,
-    });
-  } catch (error) {
-    if (error instanceof OperationFailure || error instanceof OperationExecutionError) throw error;
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_TENANT_INVALID",
-      `operation ${JSON.stringify(operation.id)} could not derive an authentic tenant for invalidated tag ${JSON.stringify(invalidation.tag)}`,
-      { operationId: operation.id, cause: error },
-    );
-  }
-  if (!isTenantScope(tenant)) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_CACHE_TENANT_INVALID",
-      `operation ${JSON.stringify(operation.id)} invalidates tag ${JSON.stringify(invalidation.tag)} per tenant but returned no authentic TenantScope`,
-      { operationId: operation.id },
-    );
-  }
-  return cacheScopeKey("tenant", tenant);
-}
-
-type JobLock =
-  | { readonly status: "held"; readonly key: string }
-  | { readonly status: "acquired"; readonly key: string; readonly release: () => Promise<void> };
-
-/**
- * Single-runner jobs take a `(jobId, key)` lease from the bound lock provider
- * before the handler runs and extend it while the handler is in flight, so a
- * second runner on any process observes `JOB_LOCK_HELD` instead of running.
- */
-async function acquireJobLock(
-  app: CompiledApplication<string, readonly AnyModule[]>,
-  operation: AnyOperation,
-  input: Readonly<Record<string, unknown>>,
-  operationProviders: Map<string, Promise<unknown>>,
-  singletonProviders: Map<string, Promise<unknown>>,
-): Promise<JobLock | undefined> {
-  if (!isJob(operation) || operation.job.concurrency.mode !== "single-runner") return undefined;
-  const key = jobKey(operation, input);
-  const provider = await resolveProvider(
-    app,
-    operation,
-    JOB_LOCK_PROVIDER_ID,
-    operationProviders,
-    singletonProviders,
-  );
-  if (!isLockProvider(provider)) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_JOB_LOCK_PROVIDER_INVALID",
-      `provider ${JSON.stringify(JOB_LOCK_PROVIDER_ID)} did not create a lock provider`,
-      { operationId: operation.id, providerId: JOB_LOCK_PROVIDER_ID },
-    );
-  }
-  const ttlMs = operation.job.concurrency.leaseMs;
-  const lease = await provider.acquire(operation.id, key, ttlMs);
-  if (!lease) return { status: "held", key };
-  const heartbeat = startLeaseHeartbeat(provider, lease, ttlMs);
-  return {
-    status: "acquired",
-    key,
-    release: async () => {
-      heartbeat.stop();
-      await provider.release(heartbeat.current());
-    },
-  };
-}
-
-function startLeaseHeartbeat(
-  provider: LockProvider,
-  lease: LockLease,
-  ttlMs: number,
-): { readonly stop: () => void; readonly current: () => LockLease } {
-  let current = lease;
-  if (typeof provider.extend !== "function") {
-    return { stop: () => undefined, current: () => current };
-  }
-  const extend = provider.extend.bind(provider);
-  const interval = Math.max(1, Math.floor(ttlMs / 3));
-  const timer = setInterval(() => {
-    void extend(current, ttlMs)
-      .then((extended) => {
-        if (extended) {
-          current = { ...current, expiresAt: new Date(Date.now() + ttlMs) };
-        }
-      })
-      .catch(() => undefined);
-  }, interval);
-  if (typeof timer === "object" && timer !== null && "unref" in timer) {
-    (timer as { unref(): void }).unref();
-  }
-  return { stop: () => clearInterval(timer), current: () => current };
-}
-
-/** The lock and fairness key for one run: `concurrency.key(payload)` or the empty key. */
-export function jobKey(operation: AnyOperation, input: Readonly<Record<string, unknown>>): string {
-  if (!isJob(operation) || typeof operation.job.key !== "function") return "";
-  let key: unknown;
-  try {
-    key = operation.job.key(Reflect.get(input, JOB_INPUT_LOCATION));
-  } catch (error) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_JOB_KEY_INVALID",
-      `job ${JSON.stringify(operation.id)} concurrency key function threw`,
-      { operationId: operation.id, cause: error },
-    );
-  }
-  if (typeof key !== "string" || key.length === 0) {
-    throw new OperationExecutionError(
-      "SHIP_OPERATION_JOB_KEY_INVALID",
-      `job ${JSON.stringify(operation.id)} concurrency key must be a non-empty string`,
-      { operationId: operation.id },
-    );
-  }
-  return key;
 }
 
 interface PreparedIdempotency {
@@ -1684,7 +1338,7 @@ async function runWithIdempotency(
     );
     const replay = isStoredIdempotentResult(stored)
       ? stored
-      : legacyEmptyWebhookResult(operation, stored);
+      : legacyEmptyIdempotentResult(operation, stored);
     if (!replay) {
       throw new OperationExecutionError(
         "SHIP_OPERATION_IDEMPOTENCY_RESULT_MISSING",
@@ -1739,8 +1393,8 @@ async function runWithIdempotency(
   return result;
 }
 
-/** Recover empty webhook receipts written before undefined bodies had a JSON-safe marker. */
-function legacyEmptyWebhookResult(
+/** Recover empty responses written before undefined bodies had a JSON-safe marker. */
+function legacyEmptyIdempotentResult(
   operation: AnyOperation,
   value: unknown,
 ): StoredIdempotentResult | undefined {
@@ -1836,6 +1490,21 @@ function transactionRetryDelay(attempt: number, signal: AbortSignal | undefined)
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function appExtensions(
+  app: CompiledApplication<string, readonly AnyModule[]>,
+): readonly AnyKernelExtension[] {
+  return app.extensions ?? [];
+}
+
+function extensionStateFor<TOtherState = unknown>(
+  app: CompiledApplication<string, readonly AnyModule[]>,
+  extensionId: string,
+): TOtherState | undefined {
+  const state = app.extensionState;
+  if (!state || !Object.hasOwn(state, extensionId)) return undefined;
+  return state[extensionId] as TOtherState | undefined;
 }
 
 function throwIfAborted(operationId: string, signal: AbortSignal | undefined): void {

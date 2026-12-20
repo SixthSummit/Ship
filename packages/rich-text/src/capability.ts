@@ -1,16 +1,5 @@
-import {
-  type AnyRichText,
-  defineProvider,
-  type Provider,
-  type RichTextCapability,
-  type RichTextDependencyToken,
-  type RichTextDocument,
-  type RichTextIssue,
-  type RichTextRenderOptions,
-  type RichTextSaved,
-  type ScopedAttachmentCapability,
-  type ScopedRichTextCapability,
-} from "@sixthsummit/ship-core";
+import { defineProvider, type Provider } from "@sixthsummit/ship-core";
+import type { ScopedAttachmentCapability } from "@sixthsummit/ship-storage";
 import { RichTextCapabilityError } from "./errors.js";
 import { migrateRichTextDocument } from "./migrate.js";
 import {
@@ -19,6 +8,16 @@ import {
   renderRichTextHtml,
   renderRichTextText,
 } from "./render.js";
+import type {
+  AnyRichText,
+  RichTextCapability,
+  RichTextDependencyToken,
+  RichTextDocument,
+  RichTextIssue,
+  RichTextRenderOptions,
+  RichTextSaved,
+  ScopedRichTextCapability,
+} from "./rich-text.js";
 import { type CompiledRichTextSchema, compileRichTextSchema } from "./schema.js";
 import { sanitizeRichTextDocument, validateRichTextDocument } from "./validate.js";
 

@@ -27,17 +27,29 @@
   },
   "peerDependencies": {
     "@sixthsummit/ship-core": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:^",
+    "@sixthsummit/ship-webhooks": "workspace:^",
     "hono": "^4.13.13"
   },
+  "peerDependenciesMeta": {
+    "@sixthsummit/ship-jobs": {
+      "optional": true
+    },
+    "@sixthsummit/ship-webhooks": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@sixthsummit/ship-cache": "workspace:*",
     "@sixthsummit/ship-core": "workspace:*",
+    "@sixthsummit/ship-jobs": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
-    "@sixthsummit/ship-webhooks": "workspace:^",
+    "@sixthsummit/ship-webhooks": "workspace:*",
     "hono": "^4.13.13",
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

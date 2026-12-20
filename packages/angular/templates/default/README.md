@@ -6,7 +6,7 @@
 
 ### Prerequisites
 
-- Node.js 22+ (the SSR runtime targets Node 22)
+- Node.js 24.24.0 for development (the SSR container uses 22.24.0)
 - pnpm 10.8.1 (Corepack can activate the pinned version)
 - A Firebase project for production auth (or set `VITE_MSW=true` for local dev with a mock adapter — no Firebase needed)
 
@@ -73,8 +73,7 @@ as `/operations`, `/auth`, `/forms`, `/upload`, `/download`, `/stream`, and
 
 ShipAngular is **frontend-only**. Its ShipAPI seam is the structural operation
 client from `@sixthsummit/ship-angular/operations`; stable operation IDs and
-client-safe contracts come from ShipAPI's compiled operation graph. The
-`/hono-v4` adapter exists only for migrating pinned legacy sites. Generic REST
+client-safe contracts come from ShipAPI's compiled operation graph. Generic REST
 helpers remain independent for third-party APIs.
 
 ## Configuration
@@ -111,7 +110,7 @@ gcloud run deploy {{PROJECT_NAME}} --source .
 
 ### Other targets
 
-The SSR server (`src/server.ts`) is plain Express + Angular SSR's `@angular/ssr/node`. It runs anywhere Node 22+ runs (Fly.io, Render, AWS Lambda via the `reqHandler` export, your own VPS).
+The SSR server (`src/server.ts`) is plain Express + Angular SSR's `@angular/ssr/node`. It runs on a host running a supported Node.js version (Fly.io, Render, AWS Lambda via the `reqHandler` export, your own VPS).
 
 ## Security
 

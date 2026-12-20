@@ -1,7 +1,6 @@
 # Versioning and deprecation contract
 
-ShipAPI publishes a tested set of focused packages plus the
-`@sixthsummit/ship-api` v4 compatibility distribution. Versions are managed by
+ShipAPI publishes a tested set of focused packages. Versions are managed by
 Changesets. The mechanics live in [RELEASING.md](./RELEASING.md); the stability
 tiers live in [PUBLIC_API_SURFACE.md](./PUBLIC_API_SURFACE.md).
 
@@ -40,10 +39,10 @@ the exports and behavior it owns:
   capability, adapter option, or deprecation.
 - **Patch:** restores documented behavior without changing the contract.
 
-The v4 compatibility distribution follows normal v4 SemVer. Breaking its
-contract-tier barrel or `/client` surface requires v5 after the deprecation
-window. Other legacy deep paths are reach-through and may change in a v4 minor,
-but migration notes must call out known consumers.
+The legacy v4 compatibility distribution was removed in v5 (see
+[ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-boundary.md)).
+Applications that still require legacy route-first APIs must stay pinned to
+the final v4 releases.
 
 Dependency majors are breaking when dependency types or runtime behavior cross
 the package's public boundary. Hono changes are owned by `ship-hono`; Drizzle
@@ -68,9 +67,7 @@ package fully encapsulates it.
 | Redis client | `ship-cache-redis` | none | the backend takes a structural client; no driver is imported |
 
 Each peer range is a caret range, and the package keeps the same range in its
-`devDependencies` for its own tests. The `@sixthsummit/ship-api` compatibility
-distribution keeps regular dependencies because compat consumers do not mount
-their own Hono.
+`devDependencies` for its own tests.
 
 Consumers pin Ship packages exactly and declare the shared runtime with the
 peer's caret range, never an exact pin: the `ship-api create` scaffold writes
@@ -98,9 +95,8 @@ Nothing contract-tier disappears silently.
 3. Remove it only in the next major, with a codemod for mechanical changes or
    explicit manual steps where automation is unsafe.
 
-The Hono `hc<typeof app>` seam and route-first APIs remain supported through v4.
-The structural operation client is the target for new work. Any `hc()`
-deprecation begins in a v4 minor and removal is no earlier than v5.
+The legacy route-first `@sixthsummit/ship-api` compatibility surface and
+`hc<typeof app>()` seam were removed in v5 (see ADR-0012).
 
 ## Breaking-change evidence
 

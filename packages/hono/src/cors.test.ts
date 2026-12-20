@@ -3,17 +3,20 @@ import {
   defineApp,
   defineModule,
   defineOperation,
-  defineWebhook,
   idempotencyStoreDependency,
   operationError,
   operationFailure,
   publicAccess,
   respond,
   valueProvider,
-  webhookSecret,
-  webhookVerifierToken,
 } from "@sixthsummit/ship-core";
 import { createInMemoryIdempotencyStore, fakeWebhookProvider } from "@sixthsummit/ship-testing";
+import {
+  defineWebhook,
+  webhookSecret,
+  webhooksExtension,
+  webhookVerifierToken,
+} from "@sixthsummit/ship-webhooks";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createHonoAdapter, HonoAdapterError } from "./adapter.js";
@@ -298,6 +301,7 @@ describe("createHonoAdapter cors", () => {
     });
     const application = defineApp({
       id: "cors-webhooks",
+      extensions: [webhooksExtension()],
       modules: [
         defineModule({
           id: "ingress",

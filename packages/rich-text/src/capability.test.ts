@@ -1,15 +1,17 @@
 import {
   type AttachmentObject,
   defineAttachment,
+  type ScopedAttachmentCapability,
+} from "@sixthsummit/ship-storage";
+import { describe, expect, it, vi } from "vitest";
+import { createRichTextCapability, richTextProvider } from "./capability.js";
+import { RichTextCapabilityError } from "./errors.js";
+import {
   defineRichText,
   isRichTextCapability,
   type RichTextDocument,
   type RichTextNode,
-  type ScopedAttachmentCapability,
-} from "@sixthsummit/ship-core";
-import { describe, expect, it, vi } from "vitest";
-import { createRichTextCapability, richTextProvider } from "./capability.js";
-import { RichTextCapabilityError } from "./errors.js";
+} from "./rich-text.js";
 
 const image = defineAttachment({
   id: "documents.image",

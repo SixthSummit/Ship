@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add optional Angular Web Push subscriptions and a Node VAPID sender; see [pending release notes](.changeset/optional-web-push.md) and the [Web Push guide](angular/docs/guides/WEB_PUSH.md).
+- Add optional Angular Web Push subscriptions and a Node VAPID sender; see the [Web Push guide](angular/docs/guides/WEB_PUSH.md).
 
 - Prepare eligible releases automatically on merges to dev and main; require approval after verification before publishing the same archives. Include package versions and change descriptions in the approval summary.
 
@@ -26,15 +26,12 @@ workflow complete. This release consumes the Apache-2.0 and npm preparation entr
 
 - [auth-firebase](packages/auth-firebase/CHANGELOG.md)
 - [cache-redis](packages/cache-redis/CHANGELOG.md)
-- [claude-plugin](packages/claude-plugin/CHANGELOG.md)
 - [cli](packages/cli/CHANGELOG.md)
 - [contract](packages/contract/CHANGELOG.md)
-- [core](packages/core/CHANGELOG.md)
 - [drizzle](packages/drizzle/CHANGELOG.md)
 - [hono](packages/hono/CHANGELOG.md)
 - [jobs-bullmq](packages/jobs-bullmq/CHANGELOG.md)
 - [kernel](packages/kernel/CHANGELOG.md)
-- [mcp-server](packages/mcp-server/CHANGELOG.md)
 - [observability-otel](packages/observability-otel/CHANGELOG.md)
 - [realtime-socketio](packages/realtime-socketio/CHANGELOG.md)
 - [testing](packages/testing/CHANGELOG.md)

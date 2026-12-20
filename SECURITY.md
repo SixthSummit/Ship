@@ -8,7 +8,7 @@ Email `team@sixthsummit.io` with:
 
 - A description of the issue
 - Steps to reproduce (or a minimal reproduction repo)
-- The affected version (`@sixthsummit/ship-api`, `@sixthsummit/ship-api-claude-plugin`, or `@sixthsummit/ship-api-mcp-server`)
+- The affected package and version (for example `@sixthsummit/ship-core`, `@sixthsummit/ship-hono`, `@sixthsummit/ship-angular`, or an optional adapter package)
 - The impact you've observed or believe is possible
 
 You'll get an acknowledgement within 5 business days. We aim to triage and respond with a remediation plan within 14 days; complex issues may take longer, in which case we'll communicate the timeline.
@@ -19,11 +19,9 @@ If you don't hear back within 5 business days, please email again — messages o
 
 In scope:
 
-- `@sixthsummit/ship-api` (the framework: HTTP, ORM, auth, jobs, observability, scale primitives)
-- `@sixthsummit/ship-api-claude-plugin` (agents, hooks, MCP server config)
-- `@sixthsummit/ship-api-mcp-server` (MCP tools, including `execute_route`)
-- The `ship-api` CLI (`packages/core/cli/`)
-- The reference template at `packages/core/templates/default/`
+- Published ShipAPI operation-kernel, transport, contract, database, capability, and CLI packages under `packages/`
+- `@sixthsummit/ship-angular` (`packages/angular/`) and its secondary entrypoints
+- The operation scaffold templates in `packages/cli/templates/operation/` and `packages/angular/templates/default/`
 
 Out of scope:
 
@@ -33,13 +31,7 @@ Out of scope:
 
 ## Supported versions
 
-ShipAPI is pre-GA (`4.0.0-alpha.x`). Only the latest alpha tag is supported during this window. Once we ship `4.0.0` GA, the support policy will move to "current major + previous major during a documented overlap window."
-
-| Version               | Supported                                                           |
-| --------------------- | ------------------------------------------------------------------- |
-| `4.0.0-alpha.2`       | ✅                                                                  |
-| Older `4.0.0-alpha.x` | ❌ — upgrade                                                        |
-| `3.x`                 | ❌ — see [`docs/MIGRATION_V3_TO_V4.md`](docs/MIGRATION_V3_TO_V4.md) |
+Each package carries an independent version under `@sixthsummit`. Only the latest published version of each package receives security fixes. Legacy v4 compatibility packages (`@sixthsummit/ship-api`, `@sixthsummit/ship-api-mcp-server`, `@sixthsummit/ship-api-claude-plugin`) were removed in v5.
 
 ## No bounty program (yet)
 
@@ -51,13 +43,9 @@ We aim for **coordinated disclosure**: we'll work with you on a timeline that gi
 
 ## Security-related conventions
 
-The framework's security defaults are documented in [`.cursor/rules/security.mdc`](.cursor/rules/security.mdc). Highlights:
-
-- **No hardcoded secrets** — `defineEnv(zodSchema)` fail-fasts at boot. Never commit `.env` files.
-- **Stateless JWT cookies** with ES256 + key rotation. No `express-session`.
-- **CSRF stance is declared, not silent** — see the rule for the default and hardened modes.
-- **Rate limit fail-closed by default** when Redis is unavailable.
-- **`audit-ci` hard-fails** the CI pipeline on high/critical findings.
+- **Validated configuration** — validate environment variables at process startup with no hardcoded secrets or unsafe fallbacks. Never commit `.env` files.
+- **Explicit operation access policies** — every operation declares its access requirement (`public`, `optional-identity`, `authenticated`, or `permission`); direct execution and HTTP enforce the same check.
+- **Isolated runtime audit** — `pnpm run audit:runtime` hard-fails on high/critical findings in the published ShipAPI runtime dependency closure.
 
 If you find a deviation from these defaults in framework or template code, that's a security-relevant bug; please report it via the channel above.
 

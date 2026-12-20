@@ -8,8 +8,6 @@ The target ShipAPI integration is the structural operation client documented in
 | Situation                       | Use                                                               |
 | ------------------------------- | ----------------------------------------------------------------- |
 | New ShipAPI work                | Packed contract/client plus `/operations`                         |
-| Pinned ShipAPI v4 Hono site     | `/hono-v4` compatibility mapping, then migrate feature-by-feature |
-| Pinned pre-Hono ShipAPI site    | `/legacy-rest` mapping for characterized JSON operations          |
 | Third-party or non-ShipAPI REST | Root `ApiClient`/`createResource` and Angular `HttpClient` policy |
 
 Do not install or type-import the ShipAPI runtime merely to obtain an application's types.
@@ -42,11 +40,9 @@ leaks, invalid calls, runtime result loss, nondeterministic metadata, and option
 
 1. Record the site's current version, auth, calls, SSR, and capability usage.
 2. Install exact packed prerelease artifacts in a staging branch.
-3. Establish the Hono mapping for untouched v4 calls or the legacy REST mapping for
-   characterized pre-Hono URL calls if needed.
-4. Move one read/mutation behavior at a time to stable operation IDs.
-5. Run unit, browser, SSR, and telemetry checks.
-6. Preserve the old pin and deploy artifact through the rollback window.
+3. Move one read/mutation behavior at a time to stable operation IDs.
+4. Run unit, browser, SSR, and telemetry checks.
+5. Preserve the old pin and deploy artifact through the rollback window.
 
 See the [client migration playbook](architecture/CLIENT_MIGRATION_PLAYBOOK.md) and
 [operation-client ADR](architecture/decisions/0002-operation-client-contract.md).

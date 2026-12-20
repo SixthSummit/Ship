@@ -17,8 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage && pnpm test:query-generator:coverage",
-    "lint": "eslint src/ operations/src/ ship-api/src/ hono-v4/src/ legacy-rest/src/ auth/src/ firebase-auth/src/ download/src/ upload/src/ stream/src/ socket/src/ realtime/src/ push/src/ storage/src/ console/src/ credential-auth/src/ rich-text/src/ forms/src/ testing/src/ query/src/",
-    "type-check": "tsc --noEmit && tsc -p tsconfig.type-tests.json && tsc -p tsconfig.ship-api.json && tsc -p tsconfig.hono-v4.json && tsc -p tsconfig.legacy-rest.json && tsc -p tsconfig.auth.json && tsc -p tsconfig.transports.json && tsc -p tsconfig.realtime.json && tsc -p tsconfig.query.json && tsc -p tsconfig.push.json && tsc -p tsconfig.storage.json && tsc -p tsconfig.console.json && tsc -p tsconfig.credential-auth.json && tsc -p tsconfig.rich-text.json",
+    "lint": "eslint src/ operations/src/ ship-api/src/ auth/src/ firebase-auth/src/ download/src/ upload/src/ stream/src/ socket/src/ realtime/src/ push/src/ storage/src/ console/src/ credential-auth/src/ rich-text/src/ forms/src/ testing/src/ query/src/",
+    "type-check": "tsc --noEmit && tsc -p tsconfig.type-tests.json && tsc -p tsconfig.ship-api.json && tsc -p tsconfig.auth.json && tsc -p tsconfig.transports.json && tsc -p tsconfig.realtime.json && tsc -p tsconfig.query.json && tsc -p tsconfig.push.json && tsc -p tsconfig.storage.json && tsc -p tsconfig.console.json && tsc -p tsconfig.credential-auth.json && tsc -p tsconfig.rich-text.json",
     "test:query-generator:coverage": "vitest run --config vitest.query-generator.config.ts --coverage"
   },
   "keywords": [
@@ -50,14 +50,6 @@
     "./ship-api": {
       "types": "./lib/ship-api/index.d.ts",
       "default": "./lib/fesm2022/sixthsummit-ship-angular-ship-api.mjs"
-    },
-    "./hono-v4": {
-      "types": "./lib/hono-v4/index.d.ts",
-      "default": "./lib/fesm2022/sixthsummit-ship-angular-hono-v4.mjs"
-    },
-    "./legacy-rest": {
-      "types": "./lib/legacy-rest/index.d.ts",
-      "default": "./lib/fesm2022/sixthsummit-ship-angular-legacy-rest.mjs"
     },
     "./auth": {
       "types": "./lib/auth/index.d.ts",
@@ -149,8 +141,11 @@
     "@angular/forms": "^20.0.0",
     "@angular/router": "^20.0.0",
     "@angular/service-worker": "^20.0.0",
-    "@sixthsummit/ship-contract": "^1.1.0 || ^1.2.0-alpha-20260924191925",
+    "@sixthsummit/ship-contract": "^1.1.0 || ^2.0.0",
     "@tanstack/angular-query-experimental": "5.104.1",
+    "@tiptap/core": "^3.0.0",
+    "@tiptap/pm": "^3.0.0",
+    "@tiptap/starter-kit": "^3.0.0",
     "firebase": "^11.10.0",
     "rxjs": ">=7.0.0",
     "socket.io-client": "^4.8.0",
@@ -219,7 +214,7 @@
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^20.20.2 || ^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org",

@@ -8,7 +8,6 @@ surface shipped with the repository.
 - ShipAngular is frontend-only; ShipAPI is a separate backend framework and release.
 - Stable operation IDs and packed browser-safe contract/client artifacts are the primary
   integration contract. Read ADR 0002 before changing it.
-- Hono v4 lives only behind the temporary `/hono-v4` compatibility entrypoint.
 - Third-party REST remains independent through the legacy root REST APIs.
 - App features are generated into `src/app/modules`; there is no published source-copy
   module catalog.
@@ -23,19 +22,17 @@ surface shipped with the repository.
 | `/ship:type-check-both` | Type-check the framework and a generated template when present |
 | `/ship:sync-versions`   | Regenerate version mirrors and report drift                    |
 | `/ship:release-beta`    | Walk the Changesets prerelease flow; never publishes silently  |
-| `/ship:sherpa-brief`    | Produce a read-only QA handoff from the frontend diff          |
 
 ## Skills
 
-| Skill                        | Purpose                                                   |
-| ---------------------------- | --------------------------------------------------------- |
-| `add-module`                 | Generate an app-owned feature under `src/app/modules`     |
-| `signal-rewrite`             | Move a BehaviorSubject-style public surface to signals    |
-| `connect-shipapi`            | Wire packed contract/client artifacts into Angular DI     |
-| `migrate-hono-to-operations` | Move a pinned v4 route-tree call to a stable operation ID |
-| `release-beta`               | Guide a prerelease with explicit confirmation             |
+| Skill             | Purpose                                                |
+| ----------------- | ------------------------------------------------------ |
+| `add-module`      | Generate an app-owned feature under `src/app/modules`  |
+| `signal-rewrite`  | Move a BehaviorSubject-style public surface to signals |
+| `connect-shipapi` | Wire packed contract/client artifacts into Angular DI  |
+| `release-beta`    | Guide a prerelease with explicit confirmation          |
 
-Generated applications receive the app-facing commands, skills, and QA agent from
+Generated applications receive the app-facing commands and skills from
 `../packages/angular/templates/default/.claude/`.
 
 ## Framework work
@@ -43,7 +40,7 @@ Generated applications receive the app-facing commands, skills, and QA agent fro
 - Root `public-api.ts` is a legacy/public compatibility boundary. Secondary entrypoints
   (`/operations`, `/auth`, `/firebase-auth`, `/forms`, `/upload`, `/download`, `/stream`, `/socket`,
   `/realtime`,
-  `/testing`, `/hono-v4`) are independently packaged public contracts.
+  `/testing`) are independently packaged public contracts.
 - Update implementation, type tests, runtime tests, API docs, and a changeset together
   when a public contract changes.
 - Never hand-edit `../packages/angular/src/version.ts`.

@@ -11,6 +11,7 @@ import {
 } from '@sixthsummit/ship-api-conformance-contract';
 
 declare const __FIXTURE_ORIGIN__: string;
+declare const __V2_ADDITIVE_FIXTURE_ORIGIN__: string;
 export async function run() {
   const executor = createShipApiClientExecutor<FixtureContract>(clientContract, ({ credentials }) =>
     createFixtureClient({ baseUrl: __FIXTURE_ORIGIN__, credentials })
@@ -129,5 +130,63 @@ export async function run() {
   await auth.signOut();
   if (auth.state().status !== 'unauthenticated') throw new Error('Browser sign-out state failed');
   auth.destroy();
-  return { calls: 5, cancellation: true, generatedForms: true, sessionRefreshReplay: true };
+  const v2Executor = createShipApiClientExecutor<FixtureContract>(
+    clientContract,
+    ({ credentials }) =>
+      createFixtureClient({ baseUrl: __V2_ADDITIVE_FIXTURE_ORIGIN__, credentials })
+  );
+  const v2Client = createPolicyClient(v2Executor, {
+    policies: {
+      'accounts.get': policy,
+      'accounts.create': { ...policy, safety: 'unsafe' },
+      'accounts.delete': policy,
+      'public.status': policy,
+      'session.me': policy,
+      'session.refresh': policy,
+      'session.sign-out': policy,
+    },
+    credentials: { kind: 'anonymous' },
+  });
+  const v2Read = await v2Client.call('accounts.get', { params: { accountId: 'browser-v2' } });
+  if (
+    !v2Read.ok ||
+    v2Read.notModified ||
+    v2Read.data.id !== 'browser-v2' ||
+    v2Read.headers.requestId !== 'joint-request-v2'
+  )
+    throw new Error('Browser mixed-version additive read failed');
+  const v2Missing = await v2Client.call('accounts.get', { params: { accountId: 'missing' } });
+  if (
+    v2Missing.ok ||
+    v2Missing.status !== 404 ||
+    v2Missing.error.code !== 'ACCOUNT_NOT_FOUND' ||
+    typeof v2Missing.error.details !== 'object' ||
+    v2Missing.error.details === null ||
+    !('extension' in v2Missing.error.details) ||
+    v2Missing.error.details.extension !== 'preserved'
+  )
+    throw new Error('Browser mixed-version additive error lost details');
+  const v2Form = createOperationForm<
+    FixtureContract,
+    'accounts.create',
+    { name: string; note: string | null; enabled: boolean }
+  >(accountFormBinding);
+  v2Form.form.controls.name.setValue('BrowserV2');
+  const v2Made = await v2Client.call('accounts.create', { body: v2Form.body() });
+  if (!v2Made.ok || v2Made.status !== 201 || v2Made.data.name !== 'BrowserV2')
+    throw new Error('Browser mixed-version form failed');
+  v2Form.destroy();
+  const v2Removed = await v2Client.call('accounts.delete', { params: { accountId: 'browser-v2' } });
+  if (!v2Removed.ok || v2Removed.status !== 204)
+    throw new Error('Browser mixed-version 204 failed');
+  const v2Status = await v2Client.call('public.status', { query: {} });
+  if (!v2Status.ok || v2Status.notModified || v2Status.data.ready !== true)
+    throw new Error('Browser mixed-version status failed');
+  return {
+    calls: 5,
+    cancellation: true,
+    generatedForms: true,
+    sessionRefreshReplay: true,
+    mixedVersionAdditive: true,
+  };
 }

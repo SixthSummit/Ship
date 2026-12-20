@@ -5,7 +5,7 @@ import type {
   WebhookEventInput,
   WebhookEventQuery,
   WebhookEventStore,
-} from "@sixthsummit/ship-core";
+} from "@sixthsummit/ship-webhooks";
 import { and, desc, eq, inArray, like, lt, notExists, or, type SQL, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { customType, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";

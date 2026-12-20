@@ -1,5 +1,5 @@
-import type { MailEnvelope, MailInterception, MailInterceptor } from "@sixthsummit/ship-core";
-import { isMailAddress, MAIL_ORIGINAL_TO_HEADER } from "@sixthsummit/ship-core";
+import type { MailEnvelope, MailInterception, MailInterceptor } from "./mail.js";
+import { isMailAddress, MAIL_ORIGINAL_TO_HEADER } from "./mail.js";
 
 export interface AllowlistInterceptorOptions {
   /**

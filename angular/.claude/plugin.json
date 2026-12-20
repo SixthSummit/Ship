@@ -16,7 +16,7 @@
   },
   "compatibility": {
     "claudeCode": ">=1.0.0",
-    "node": ">=20"
+    "node": "^20.20.2 || ^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "tags": ["angular", "framework", "ssr", "agent-first"],
   "permissions": {

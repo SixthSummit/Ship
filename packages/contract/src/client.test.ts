@@ -12,7 +12,7 @@ import { createHonoAdapter, http } from "@sixthsummit/ship-hono";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { ApplicationContractOf } from "./application.js";
-import { createHttpOperationClient, OperationClientError } from "./client.js";
+import { createHttpOperationClient, dateIsoCodec, OperationClientError } from "./client.js";
 import { projectClientContract } from "./project.js";
 import { contractSchema } from "./schema.js";
 
@@ -931,5 +931,94 @@ describe("createHttpOperationClient", () => {
         operationId: "files.clear",
       }),
     );
+  });
+
+  it("round-trips Date values with the built-in browser-safe dateIsoCodec and rejects invalid inputs", async () => {
+    const echoDate = defineOperation({
+      id: "clock.echo",
+      transport: http.post("/clock/echo"),
+      input: {
+        body: contractSchema(z.date(), {
+          jsonSchema: { type: "string", format: "date-time" },
+          codec: "date.iso",
+        }),
+      },
+      output: {
+        200: contractSchema(z.date(), {
+          jsonSchema: { type: "string", format: "date-time" },
+          codec: "date.iso",
+        }),
+      },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: ({ input }) => input.body,
+    });
+    const clockApp = defineApp({
+      id: "clock-codec",
+      modules: [
+        defineModule({
+          id: "clock",
+          operations: [echoDate],
+          providers: [],
+          imports: [],
+          exports: [],
+        }),
+      ],
+    });
+    const contract = projectClientContract(clockApp);
+    const receivedBodies: string[] = [];
+    const client = createHttpOperationClient<ApplicationContractOf<typeof clockApp>>(contract, {
+      baseUrl: "https://api.example.test",
+      codecs: { "date.iso": dateIsoCodec },
+      fetch: async (_input, init) => {
+        receivedBodies.push(String(init?.body));
+        return new Response(String(init?.body), {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=UTF-8",
+            "x-request-id": "date-iso-1",
+          },
+        });
+      },
+    });
+
+    const instant = new Date("2026-09-04T12:00:00.000Z");
+    const result = await client.call("clock.echo", { body: instant });
+    expect(receivedBodies).toEqual([JSON.stringify("2026-09-04T12:00:00.000Z")]);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data).toBeInstanceOf(Date);
+      expect(result.data.toISOString()).toBe("2026-09-04T12:00:00.000Z");
+    }
+
+    await expect(client.call("clock.echo", { body: new Date("invalid") })).rejects.toMatchObject({
+      code: "SHIP_CLIENT_CODEC_FAILED",
+      operationId: "clock.echo",
+    });
+
+    const badDecodeClient = createHttpOperationClient<ApplicationContractOf<typeof clockApp>>(
+      contract,
+      {
+        baseUrl: "https://api.example.test",
+        codecs: { "date.iso": dateIsoCodec },
+        fetch: async () =>
+          new Response(JSON.stringify("not-an-iso-timestamp"), {
+            status: 200,
+            headers: {
+              "content-type": "application/json; charset=UTF-8",
+              "x-request-id": "date-iso-2",
+            },
+          }),
+      },
+    );
+    await expect(badDecodeClient.call("clock.echo", { body: instant })).rejects.toMatchObject({
+      code: "SHIP_CLIENT_CODEC_FAILED",
+      operationId: "clock.echo",
+    });
+
+    expect(() => dateIsoCodec.decode?.("2026-02-30T00:00:00Z")).toThrow(TypeError);
   });
 });

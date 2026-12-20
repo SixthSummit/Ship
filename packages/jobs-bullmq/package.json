@@ -31,23 +31,25 @@
   },
   "peerDependencies": {
     "@sixthsummit/ship-core": "workspace:^",
-    "ioredis": "^5.10.1"
+    "@sixthsummit/ship-jobs": "workspace:^",
+    "ioredis": "^5.11.1"
   },
   "devDependencies": {
     "@opentelemetry/sdk-metrics": "^3.0.0",
     "@sixthsummit/ship-core": "workspace:*",
     "@sixthsummit/ship-drizzle": "workspace:^",
+    "@sixthsummit/ship-jobs": "workspace:*",
     "@sixthsummit/ship-testing": "workspace:^",
     "@types/pg": "^8.15.6",
     "drizzle-orm": "^0.45.2",
-    "ioredis": "^5.10.1",
+    "ioredis": "^5.11.1",
     "pg": "^8.16.3",
     "testcontainers": "^12.1.0",
     "tsx": "^4.20.3",
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "license": "Apache-2.0",
   "publishConfig": {

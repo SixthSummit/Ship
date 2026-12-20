@@ -13,13 +13,13 @@
 | Kernel | Typed operations/modules/providers, deterministic graph, direct executor, stable diagnostics and errors |
 | Access | Actor/identity split, permission policies, direct/HTTP enforcement, Firebase adapter |
 | HTTP | Hono projection, stable wire errors, JSON/text/binary responses, bounded JSON/raw/multipart requests |
-| Cross-origin policy | `createHonoAdapter({ cors })` with the compat `CorsOptions` shape and wildcard-plus-credentials guard, preflights on every projected route, `X-Request-Id` exposed by default, scaffold wiring from `CORS_ORIGINS`, golden-consumer coverage (SAPI-760) |
+| Cross-origin policy | `createHonoAdapter({ cors })` with wildcard-plus-credentials guard, preflights on every projected route, `X-Request-Id` exposed by default, scaffold wiring from `CORS_ORIGINS`, golden-consumer coverage (SAPI-760) |
 | Shared runtime peers | `hono`, `drizzle-orm` and `ioredis` are peer dependencies of the adapters that return or accept their instances; scaffold and golden consumers pin Ship packages exactly with a caret `hono`; pack and consumer gates enforce one copy (SAPI-761, `docs/VERSIONING.md`) |
 | Database | Executable read/write unit of work, nested rollback policy, explicit repositories/projections, tenant capabilities; ADR-0027 declared isolation level (`read committed` / `repeatable read` / `serializable`, outermost scope only) and executor-owned retry on serialization failure, deadlock or a listed declared error code with a fresh unit of work, bounded attempts, jittered backoff and `attempts` on the result; real-PostgreSQL serializable-conflict evidence and the customized golden consumer's serializable document save |
 | Contracts | Browser-safe structural client, deterministic merge-friendly manifest (no stored digest; `fingerprintClientContract()` computes one), codecs, OpenAPI 3.1 |
 | Tooling | Graph check/inspect/affected, contract emission, exact legacy-route migration mapping |
 | Scaffold | Focused CLI creates a minimal operation application with exact release-manifest pins and an independently executable verification gate |
-| Packages | Core, Hono, Drizzle, contract, Firebase, OTel, testing, and CLI split into owned artifacts |
+| Packages | 24 focused API packages (core, Hono, Drizzle, contract, Firebase, OTel, testing, CLI, extracted ADR-0028 extensions, adapters, and ADR-0020 MCP server / Claude plugin) plus `@sixthsummit/ship-angular` |
 | Actor kinds, outbox, idempotency | ADR-0014: `human`/`system`/`provider` actors with kind-scoped access; durable transactional outbox (writer, dispatcher with lease/retry/dead-letter, cleanup with retention) on PostgreSQL and in-memory backends; executor-enforced operation idempotency; contract projection; customized golden consumer coverage |
 | Streaming responses | Declared `stream`/SSE response mode with kernel diagnostics, adapter heartbeats/limits/cancellation, manifest and OpenAPI projection, browser-safe client stream handle, compat parity test, and a streaming operation in the customized golden consumer (ADR-0016, `docs/v4/streaming.md`) |
 | Managed storage | ADR-0022: `defineAttachment` with module/operation `attachments`, executor-scoped capability, compile diagnostics and policy-only contract projection; `@sixthsummit/ship-storage` with signed intents, fenced completion, orphan sweep, lazy variants through jobs and cache, durable idempotent purge through the outbox, disk/S3-R2/GCS adapters; Drizzle ledger tables proven against PostgreSQL; in-memory twins and `storageAdapterConformance`; Angular `/storage` upload client; customized golden consumer coverage |
@@ -32,8 +32,8 @@
 | Capacity baseline | SAPI-113 step 11: framework-owned, re-runnable combined load harness (`fixtures/capacity`, `pnpm test:capacity`, 60 s short mode for CI) that composes the customized golden consumer with the production adapters and runs jobs at declared concurrency across tenant keys, ADR-0017-rate realtime publishing across two gateway processes and signed webhook bursts concurrently against one disposable PostgreSQL and one Redis, sampling queue depth and lag, per-tenant fairness, `pg_stat_activity`/`pg_locks`, Redis memory, outbox backlog and realtime loss into a Markdown table and JSON; the 10-minute dev-SHA run and the knob that moves its first bottleneck are recorded in `docs/v4/capacity-baseline.md` (not a production capacity claim) |
 | Credential auth | ADR-0025: `@sixthsummit/ship-auth-credentials` with register, verification, sign-in with lockout, sessions and revoke-all, password reset, password change with session rotation, change-email, TOTP MFA and recovery codes as declared operations; an actor provider beside Firebase; policies as configuration; package-owned tables through gated migrations with once-only conditional writes proven by a store conformance suite in memory and on PostgreSQL; rate limiting through the pre-validation hook; the console auth-audit extension; Angular sign-in, MFA, recovery and audit screens; customized golden consumer coverage. Held at proof stage per the two-consumer rule |
 | Schema safety | ADR-0021: `@sixthsummit/ship-schema-lint` migration linter enforcing the production column rules with recipes and justified allowlist, `pg_catalog` snapshot drift check, gated release preset refusing boot-time migration, boot guard, composite GitHub Action, per-rule fixtures, real-PostgreSQL hand-edit detection and the customized golden consumer wired end to end |
-| Governance | RFC, 24 accepted ADRs plus one superseded (ADR-0002) and one proposed (ADR-0020), program changelog, commit/PR templates, release boundary |
-| Public docs | Quick start, structure, HTTP, client, Angular, and mobile guides target the operation kernel; monolithic pages identify their compatibility status |
+| Governance | RFC, 27 accepted ADRs plus one superseded (ADR-0002) and one proposed (ADR-0029), program changelog, commit/PR templates, release boundary |
+| Public docs | Quick start, structure, HTTP, client, Angular, and mobile guides target the operation kernel |
 
 ## Framework verification
 
@@ -49,7 +49,6 @@ catalogs, rollout status, and deployment receipts do not belong in this reposito
 ## Remaining boundaries
 
 - Advanced form projection remains limited to the documented primitive subset.
-- Compatibility APIs remain supported through their declared deprecation window.
 - Each new adapter or capability requires executable conformance evidence.
 - Package publication and application deployment are separate decisions.
 

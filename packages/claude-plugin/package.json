@@ -1,49 +1,61 @@
 {
-  "name": "@sixthsummit/ship-api-claude-plugin",
-  "version": "0.1.2",
-  "description": "Claude Code plugin for ShipAPI v4 \u2014 agents, slash commands, and skills for module design / scaffolding / convention review.",
+  "name": "@sixthsummit/ship-claude-plugin",
+  "version": "0.0.0",
+  "description": "Lean Claude Code plugin for the ShipAPI operation kernel (ADR-0020): one skill, four evidence-driven commands, and MCP wiring",
   "type": "module",
-  "author": "Scott Gibson",
-  "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/SixthSummit/Ship.git",
-    "directory": "packages/claude-plugin"
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js",
+      "default": "./lib/index.js"
+    }
   },
+  "sideEffects": false,
   "files": [
-    "plugin.json",
+    ".claude-plugin/",
     ".mcp.json",
-    "agents/",
-    "commands/",
     "skills/",
-    "hooks/",
+    "commands/",
+    "lib/",
     "README.md",
     "LICENSE",
-    "CHANGELOG.md",
     "NOTICE"
   ],
+  "scripts": {
+    "prebuild": "node ../../scripts/sync-claude-plugin-version.mjs",
+    "build": "node ../../scripts/clean-package.mjs && tsc -p tsconfig.json",
+    "type-check": "tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run --root ../.. packages/claude-plugin/src",
+    "test:coverage": "vitest run --root ../.. packages/claude-plugin/src --coverage"
+  },
   "peerDependencies": {
-    "@sixthsummit/ship-api-mcp-server": "^0.1.0"
+    "@sixthsummit/ship-mcp-server": "workspace:^"
   },
   "peerDependenciesMeta": {
-    "@sixthsummit/ship-api-mcp-server": {
+    "@sixthsummit/ship-mcp-server": {
       "optional": true
     }
   },
+  "engines": {
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
+  },
+  "license": "Apache-2.0",
   "keywords": [
     "ship-api",
     "claude-code",
     "claude-code-plugin",
-    "agent",
-    "v4",
-    "hono",
-    "drizzle"
+    "mcp",
+    "operation-kernel"
   ],
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public"
   },
-  "devDependencies": {
-    "@sixthsummit/ship-api-mcp-server": "workspace:^"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SixthSummit/Ship.git",
+    "directory": "packages/claude-plugin"
   }
 }

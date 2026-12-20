@@ -113,3 +113,23 @@ Changesets review, exact packed-package installation, and ShipAngular joint
 contract proof. Maintainers own support and release duties; applications own
 preview, rollout, and rollback evidence. Client-specific acceptance records are
 kept outside the public framework repository.
+
+## Amendment — v5 clean break (2026-12)
+
+The v4 compatibility window recorded above has closed for the v5 line. v5 removes
+the legacy route-first compatibility surfaces so the monorepo maintains a single
+authoritative architecture — the operation kernel — end-to-end:
+
+- Removed `@sixthsummit/ship-api` (`packages/core/`), source-copied `modules/`
+  and `libraries/` catalogs, legacy `@sixthsummit/ship-api-mcp-server`
+  (`packages/mcp-server/`), and `@sixthsummit/ship-api-claude-plugin`
+  (`packages/claude-plugin/`).
+- Removed `@sixthsummit/ship-angular/hono-v4` and
+  `@sixthsummit/ship-angular/legacy-rest`.
+- Removed legacy parity-oracle configs, template/skill-sync scripts, and
+  route-first rules (`.cursor/rules/*.mdc`).
+
+New and upgraded applications target the focused operation-kernel packages and
+`@sixthsummit/ship-angular/operations`. Replacement agent tooling will target the
+compiled operation graph directly (see ADR-0020). Applications requiring the
+removed v4 compatibility surfaces must remain pinned to the last v4 releases.

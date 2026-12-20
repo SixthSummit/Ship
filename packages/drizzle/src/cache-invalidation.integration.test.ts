@@ -1,9 +1,14 @@
 import {
   cacheBackendDependency,
+  cacheExtension,
   cacheInvalidationOutbox,
+  cacheOperation,
+  defineCacheInvalidationModule,
+  readCacheResult,
+} from "@sixthsummit/ship-cache";
+import {
   createExecutor,
   defineApp,
-  defineCacheInvalidationModule,
   defineModule,
   defineOperation,
   operationError,
@@ -88,7 +93,7 @@ describe("declared cache invalidation integration", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheToken },
-      cache: { ttlMs: 600_000, scope: "public", tags: ["widgets"] },
+      extensions: cacheOperation({ cache: { ttlMs: 600_000, scope: "public", tags: ["widgets"] } }),
       handler: () => ({ total: 1 }),
     });
     const write = defineOperation({
@@ -100,7 +105,7 @@ describe("declared cache invalidation integration", () => {
       access: publicAccess(),
       transaction: "write",
       dependencies: { tx: transactionToken },
-      invalidates: ["widgets"],
+      extensions: cacheOperation({ invalidates: ["widgets"] }),
       handler: async ({ input, services }) => {
         await services.tx.domain.insert(input.body.value);
         if (input.body.fail) throw operationFailure(writeRejected);
@@ -122,7 +127,13 @@ describe("declared cache invalidation integration", () => {
         table: outboxTable,
       }),
     });
-    return createExecutor(defineApp({ id: "cache-integration", modules: [widgets, invalidation] }));
+    return createExecutor(
+      defineApp({
+        id: "cache-integration",
+        modules: [widgets, invalidation],
+        extensions: [cacheExtension()],
+      }),
+    );
   }
 
   const system = { actor: systemActor({ id: "dispatcher" }) };
@@ -132,8 +143,9 @@ describe("declared cache invalidation integration", () => {
     const executor = application(cache);
 
     const miss = await executor.run("widgets.list", {});
-    expect(miss).toMatchObject({ ok: true, cache: "miss" });
-    expect(await executor.run("widgets.list", {})).toMatchObject({ cache: "hit" });
+    expect(miss).toMatchObject({ ok: true });
+    expect(readCacheResult(miss)?.status).toBe("miss");
+    expect(readCacheResult(await executor.run("widgets.list", {}))?.status).toBe("hit");
 
     const written = await executor.run("widgets.rename", { body: { value: "renamed" } });
     expect(written).toMatchObject({ ok: true });
@@ -148,12 +160,12 @@ describe("declared cache invalidation integration", () => {
     ]);
     // Eventual by construction: between commit and dispatch the read still hits.
     expect(cache.size()).toBe(1);
-    expect(await executor.run("widgets.list", {})).toMatchObject({ cache: "hit" });
+    expect(readCacheResult(await executor.run("widgets.list", {}))?.status).toBe("hit");
 
     const dispatched = await executor.run("ship-cache.invalidation.dispatch", {}, system);
     expect(dispatched).toMatchObject({ ok: true, data: { claimed: 1, completed: 1 } });
     expect(cache.size()).toBe(0);
-    expect(await executor.run("widgets.list", {})).toMatchObject({ cache: "miss" });
+    expect(readCacheResult(await executor.run("widgets.list", {}))?.status).toBe("miss");
   });
 
   it("leaves no purge intent when the write rolls back", async () => {
@@ -167,7 +179,7 @@ describe("declared cache invalidation integration", () => {
 
     expect(await context.db.select().from(records)).toHaveLength(0);
     expect(await context.db.select().from(outboxTable)).toHaveLength(0);
-    expect(await executor.run("widgets.list", {})).toMatchObject({ cache: "hit" });
+    expect(readCacheResult(await executor.run("widgets.list", {}))?.status).toBe("hit");
     expect(await executor.run("ship-cache.invalidation.dispatch", {}, system)).toMatchObject({
       data: { claimed: 0 },
     });

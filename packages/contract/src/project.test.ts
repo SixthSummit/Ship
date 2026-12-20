@@ -1,38 +1,60 @@
+import { cacheBackendDependency, cacheExtension, cacheOperation } from "@sixthsummit/ship-cache";
 import {
-  type AttachmentCapability,
-  cacheBackendDependency,
-  channelPublisherProvider,
+  createExecutor,
   defineApp,
-  defineAttachment,
-  defineChannel,
   defineModule,
   defineOperation,
   defineOutbox,
   defineOutboxDispatcher,
-  defineRichText,
-  defineRichTextExtension,
   effectDependency,
   idempotencyStoreDependency,
   type OperationTransactionDeclaration,
   operationError,
   outboxIntent,
   publicAccess,
-  type RealtimePublishBackend,
-  type RichTextCapability,
   type RuntimeSchema,
-  STORAGE_MODULE_ID,
   type UnitOfWork,
   unitOfWorkDependency,
   valueProvider,
 } from "@sixthsummit/ship-core";
 import { http } from "@sixthsummit/ship-hono";
+import {
+  channelPublisherProvider,
+  defineChannel,
+  moduleChannels,
+  operationPublishes,
+  type RealtimePublishBackend,
+  realtimeExtension,
+} from "@sixthsummit/ship-realtime";
+import {
+  defineRichText,
+  defineRichTextExtension,
+  moduleRichText,
+  type RichTextCapability,
+  richTextExtension,
+} from "@sixthsummit/ship-rich-text";
+import {
+  type AttachmentCapability,
+  defineAttachment,
+  moduleAttachments,
+  operationAttachments,
+  STORAGE_MODULE_ID,
+  storageExtension,
+} from "@sixthsummit/ship-storage";
 import { createInMemoryCacheBackend } from "@sixthsummit/ship-testing/cache";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createHttpOperationClient } from "./client.js";
 import { projectOpenApi } from "./openapi.js";
 import { fingerprintClientContract, projectClientContract } from "./project.js";
-import { ContractProjectionError, contractSchema } from "./schema.js";
+import {
+  ContractProjectionError,
+  contractSchema,
+  isoDateString,
+  isoDateTimeCodec,
+  isoDateTimeString,
+  wireSchema,
+} from "./schema.js";
 
 describe("projectClientContract", () => {
   it("projects a deterministic, immutable, handler-free client contract", () => {
@@ -423,7 +445,7 @@ describe("projectClientContract channels", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { activity: activity.publication },
-      publishes: [activity],
+      extensions: operationPublishes([activity]),
       handler: () => ({ accepted: true as const }),
     });
     const app = defineApp({
@@ -435,9 +457,10 @@ describe("projectClientContract channels", () => {
           providers: [channelPublisherProvider(activity, backend)],
           imports: [],
           exports: [],
-          channels: [board, activity],
+          extensions: moduleChannels([board, activity]),
         }),
       ],
+      extensions: [realtimeExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -487,9 +510,10 @@ describe("projectClientContract channels", () => {
           providers: [],
           imports: [],
           exports: [],
-          channels: [opaque],
+          extensions: moduleChannels([opaque]),
         }),
       ],
+      extensions: [realtimeExtension()],
     });
     let caught: unknown;
     try {
@@ -545,7 +569,7 @@ describe("projectClientContract cache policy", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { cache: cacheToken },
-      cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] },
+      extensions: cacheOperation({ cache: { ttlMs: 20_000, scope: "public", tags: ["accounts"] } }),
       handler: () => ({ total: 1 }),
     });
     const app = defineApp({
@@ -559,6 +583,7 @@ describe("projectClientContract cache policy", () => {
           exports: [],
         }),
       ],
+      extensions: [cacheExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -630,7 +655,7 @@ describe("projectClientContract attachments", () => {
       access: publicAccess(),
       transaction: "none",
       dependencies: { photos: photo.binding },
-      attachments: [photo],
+      extensions: operationAttachments([photo]),
       handler: () => ({ attached: true as const }),
     });
     const app = defineApp({
@@ -642,7 +667,7 @@ describe("projectClientContract attachments", () => {
           providers: [],
           imports: [STORAGE_MODULE_ID],
           exports: [],
-          attachments: [photo],
+          extensions: moduleAttachments([photo]),
         }),
         defineModule({
           id: STORAGE_MODULE_ID,
@@ -652,6 +677,7 @@ describe("projectClientContract attachments", () => {
           exports: [photo.binding],
         }),
       ],
+      extensions: [storageExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -750,8 +776,7 @@ describe("projectClientContract rich text", () => {
           providers: [valueProvider(body.binding, capability)],
           imports: [STORAGE_MODULE_ID],
           exports: [],
-          attachments: [image],
-          richText: [body],
+          extensions: { ...moduleAttachments([image]), ...moduleRichText([body]) },
         }),
         defineModule({
           id: STORAGE_MODULE_ID,
@@ -761,6 +786,7 @@ describe("projectClientContract rich text", () => {
           exports: [image.binding],
         }),
       ],
+      extensions: [storageExtension(), richTextExtension()],
     });
 
     const contract = projectClientContract(app);
@@ -962,5 +988,288 @@ describe("projectClientContract transaction policy", () => {
         }),
       ).toThrow(expect.objectContaining({ code: "SHIP_CLIENT_CONTRACT_INVALID" }));
     }
+  });
+});
+
+describe("composable Zod 4 wire and date helpers", () => {
+  const singleOpApp = (operation: ReturnType<typeof defineOperation>) =>
+    defineApp({
+      id: "wire-helpers",
+      modules: [
+        defineModule({
+          id: "events",
+          operations: [operation],
+          providers: [],
+          imports: [],
+          exports: [],
+        }),
+      ],
+    });
+
+  it("projects isoDateTimeString inside objects and combinators and normalizes to UTC ISO", () => {
+    const schema = z.object({
+      createdAt: isoDateTimeString(),
+      updatedAt: isoDateTimeString().optional(),
+      deletedAt: isoDateTimeString().nullable(),
+      checkpoints: z.array(isoDateTimeString().describe("Checkpoint timestamp")),
+    });
+    const operation = defineOperation({
+      id: "events.read",
+      transport: http.get("/events"),
+      input: {},
+      output: { 200: schema },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({
+        createdAt: new Date("2026-09-04T12:00:00.000Z"),
+        deletedAt: null,
+        checkpoints: ["2026-09-04T14:00:00+02:00"],
+      }),
+    });
+
+    const contract = projectClientContract(singleOpApp(operation));
+    expect(contract.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["createdAt", "deletedAt", "checkpoints"],
+      properties: {
+        createdAt: { type: "string", format: "date-time" },
+        updatedAt: { type: "string", format: "date-time" },
+        deletedAt: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
+        checkpoints: {
+          type: "array",
+          items: {
+            type: "string",
+            format: "date-time",
+            description: "Checkpoint timestamp",
+          },
+        },
+      },
+    });
+
+    const parsed = schema.parse({
+      createdAt: new Date("2026-09-04T12:00:00.000Z"),
+      updatedAt: "2026-09-04T14:30:00+02:00",
+      deletedAt: null,
+      checkpoints: ["2026-09-04T00:00:00Z"],
+    });
+    expect(parsed).toEqual({
+      createdAt: "2026-09-04T12:00:00.000Z",
+      updatedAt: "2026-09-04T12:30:00.000Z",
+      deletedAt: null,
+      checkpoints: ["2026-09-04T00:00:00.000Z"],
+    });
+    expect(
+      schema.safeParse({ createdAt: "not-a-date", deletedAt: null, checkpoints: [] }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ createdAt: new Date("invalid"), deletedAt: null, checkpoints: [] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("projects isoDateTimeCodec on input and isoDateTimeString on output with Date round-trip through executor", async () => {
+    const atSchema = isoDateTimeCodec();
+    const inputBody = z.object({ scheduledAt: atSchema });
+    const outputBody = z.object({ scheduledAt: isoDateTimeString() });
+    const operation = defineOperation({
+      id: "events.schedule",
+      transport: http.post("/events/schedule"),
+      input: { body: inputBody },
+      output: { 200: outputBody },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: ({ input }) => ({ scheduledAt: input.body.scheduledAt }),
+    });
+
+    const app = singleOpApp(operation);
+    const contract = projectClientContract(app);
+    expect(contract.operations[0]?.input.body?.jsonSchema).toEqual({
+      type: "object",
+      required: ["scheduledAt"],
+      properties: { scheduledAt: { type: "string", format: "date-time" } },
+    });
+    expect(contract.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["scheduledAt"],
+      properties: { scheduledAt: { type: "string", format: "date-time" } },
+    });
+
+    const decoded = atSchema.decode("2026-09-04T14:00:00+02:00");
+    expect(decoded).toBeInstanceOf(Date);
+    expect(decoded.toISOString()).toBe("2026-09-04T12:00:00.000Z");
+    expect(atSchema.encode(decoded)).toBe("2026-09-04T12:00:00.000Z");
+
+    const result = await createExecutor(app).run("events.schedule", {
+      body: { scheduledAt: "2026-09-04T14:00:00+02:00" },
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      data: { scheduledAt: "2026-09-04T12:00:00.000Z" },
+    });
+  });
+
+  it("preserves pre-existing Zod metadata across wireSchema detachment", () => {
+    const described = wireSchema(z.date().describe("orig"), {
+      type: "string",
+      format: "date-time",
+    });
+    const operation = defineOperation({
+      id: "events.meta",
+      transport: http.get("/events/meta"),
+      input: {},
+      output: { 200: z.object({ at: described }) },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({ at: new Date("2026-09-04T12:00:00.000Z") }),
+    });
+    const contract = projectClientContract(singleOpApp(operation));
+    expect(contract.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["at"],
+      properties: { at: { type: "string", format: "date-time", description: "orig" } },
+    });
+  });
+
+  it("projects isoDateString and validates real calendar dates", () => {
+    const day = isoDateString();
+    const operation = defineOperation({
+      id: "events.day",
+      transport: http.get("/events/day"),
+      input: {},
+      output: { 200: z.object({ day }) },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({ day: "2026-09-04" }),
+    });
+
+    const contract = projectClientContract(singleOpApp(operation));
+    expect(contract.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["day"],
+      properties: { day: { type: "string", format: "date" } },
+    });
+    expect(day.safeParse("2026-09-04").success).toBe(true);
+    expect(day.safeParse("2026-02-30").success).toBe(false);
+  });
+
+  it("keeps wireSchema detached so untagged sibling Date or transform fields still fail", () => {
+    const sharedDate = z.date();
+    const annotatedDate = wireSchema(sharedDate, { type: "string", format: "date-time" });
+    const sharedTransform = z.string().transform((value) => value.length);
+    const annotatedTransform = wireSchema(sharedTransform, { type: "string" });
+
+    const validOp = defineOperation({
+      id: "events.valid",
+      transport: http.get("/events/valid"),
+      input: {},
+      output: {
+        200: z.object({
+          at: annotatedDate.describe("Event instant").meta({ title: "EventAt" }),
+          opt: annotatedDate.optional(),
+          nul: annotatedDate.nullable(),
+          arr: z.array(annotatedDate),
+          len: annotatedTransform,
+        }),
+      },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({
+        at: new Date("2026-09-04T12:00:00.000Z"),
+        nul: null,
+        arr: [],
+        len: 3,
+      }),
+    });
+    const projected = projectClientContract(singleOpApp(validOp));
+    expect(projected.operations[0]?.success[0]?.jsonSchema).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: ["at", "nul", "arr", "len"],
+      properties: {
+        at: {
+          type: "string",
+          format: "date-time",
+          description: "Event instant",
+          title: "EventAt",
+        },
+        opt: { type: "string", format: "date-time" },
+        nul: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
+        arr: { type: "array", items: { type: "string", format: "date-time" } },
+        len: { type: "string" },
+      },
+    });
+
+    const siblingDateOp = defineOperation({
+      id: "events.bad-date",
+      transport: http.get("/events/bad-date"),
+      input: {},
+      output: { 200: z.object({ ok: annotatedDate, bad: sharedDate }) },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({ ok: new Date(), bad: new Date() }),
+    });
+    expect(() => projectClientContract(singleOpApp(siblingDateOp))).toThrowError(
+      expect.objectContaining({
+        code: "SHIP_CONTRACT_SCHEMA_UNSUPPORTED",
+        operationId: "events.bad-date",
+      }),
+    );
+
+    const siblingTransformOp = defineOperation({
+      id: "events.bad-transform",
+      transport: http.get("/events/bad-transform"),
+      input: {},
+      output: { 200: z.object({ ok: annotatedTransform, bad: sharedTransform }) },
+      successStatus: 200,
+      errors: [],
+      access: publicAccess(),
+      transaction: "none",
+      dependencies: {},
+      handler: () => ({ ok: 1, bad: 1 }),
+    });
+    expect(() => projectClientContract(singleOpApp(siblingTransformOp))).toThrowError(
+      expect.objectContaining({
+        code: "SHIP_CONTRACT_SCHEMA_UNSUPPORTED",
+        operationId: "events.bad-transform",
+      }),
+    );
+  });
+
+  it("rejects non-Zod schemas and non-JSON metadata passed to wireSchema", () => {
+    const foreignSchema: RuntimeSchema = {
+      "~standard": {
+        version: 1,
+        vendor: "foreign",
+        validate: (value) => ({ value }),
+      },
+    };
+    expect(() => wireSchema(foreignSchema as never, { type: "string" })).toThrowError(
+      expect.objectContaining({ code: "SHIP_CONTRACT_SCHEMA_INVALID" }),
+    );
+    expect(() =>
+      wireSchema(z.string(), { type: "number", maximum: Number.POSITIVE_INFINITY } as never),
+    ).toThrowError(expect.objectContaining({ code: "SHIP_CONTRACT_SCHEMA_INVALID" }));
   });
 });

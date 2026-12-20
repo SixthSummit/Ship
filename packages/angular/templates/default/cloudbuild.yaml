@@ -13,7 +13,6 @@ steps:
       - build
       - --tag=us-central1-docker.pkg.dev/$PROJECT_ID/apps/${_SERVICE_NAME}:$SHORT_SHA
       - --tag=us-central1-docker.pkg.dev/$PROJECT_ID/apps/${_SERVICE_NAME}:latest
-      - --build-arg=NODE_VERSION=22
       - .
 
   # 2. Push to Artifact Registry.

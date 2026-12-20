@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { createResource } from './createResource';
@@ -70,6 +70,26 @@ describe('createResource — URL overload', () => {
     expect(req.request.body).toEqual({ a: 1 });
     expect(req.request.headers.get('X-Custom')).toBe('v');
     req.flush({ ok: true });
+    httpMock.verify();
+  });
+
+  it('cancels the previous in-flight HTTP request when the URL signal changes', async () => {
+    const httpMock = setup();
+    const term = signal('alpha');
+    const r = TestBed.runInInjectionContext(() =>
+      createResource<{ id: number }[]>(() => `/api/items?q=${term()}`)
+    );
+    await flush();
+    const first = httpMock.expectOne('/api/items?q=alpha');
+
+    term.set('beta');
+    await flush();
+
+    expect(first.cancelled).toBe(true);
+    const second = httpMock.expectOne('/api/items?q=beta');
+    second.flush([{ id: 2 }]);
+    await flush();
+    expect(r.value()).toEqual([{ id: 2 }]);
     httpMock.verify();
   });
 });

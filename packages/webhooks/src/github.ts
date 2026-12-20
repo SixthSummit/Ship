@@ -1,12 +1,6 @@
-import type { WebhookVerifier } from "@sixthsummit/ship-core";
-import {
-  bytesToHex,
-  constantTimeEqual,
-  defineWebhookVerifier,
-  hexToBytes,
-  hmac,
-  utf8Bytes,
-} from "@sixthsummit/ship-core";
+import type { WebhookVerifier } from "./webhook.js";
+import { defineWebhookVerifier } from "./webhook.js";
+import { bytesToHex, constantTimeEqual, hexToBytes, hmac, utf8Bytes } from "./webhook-crypto.js";
 
 /**
  * GitHub: `X-Hub-Signature-256: sha256=<hex>` where the hex is

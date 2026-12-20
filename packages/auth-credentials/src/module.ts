@@ -1,6 +1,7 @@
-import type { AnyMailer, DependencyToken } from "@sixthsummit/ship-core";
-import { defineModule, isMailer, valueProvider } from "@sixthsummit/ship-core";
-import type { MailSender } from "@sixthsummit/ship-mail";
+import type { DependencyToken } from "@sixthsummit/ship-core";
+import { defineModule, valueProvider } from "@sixthsummit/ship-core";
+import type { AnyMailer, MailSender } from "@sixthsummit/ship-mail";
+import { isMailer, moduleMailers } from "@sixthsummit/ship-mail";
 import type { RequestClientRegistry } from "./client.js";
 import { type CredentialSessionOptions, resolveSessionPolicy } from "./cookie.js";
 import { argon2idPasswordHasher, type PasswordHasher } from "./crypto/password.js";
@@ -131,7 +132,7 @@ export function defineCredentialAuthModule<
     providers: [valueProvider(runtime.store, options.store)],
     imports: [...(options.imports ?? ["mail"])],
     exports: [runtime.store],
-    mailers: [options.mailer],
+    extensions: moduleMailers([options.mailer]),
   });
   return Object.freeze({
     ...module,

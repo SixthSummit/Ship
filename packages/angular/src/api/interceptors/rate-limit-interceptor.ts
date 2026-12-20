@@ -140,13 +140,9 @@ function toFakeResponse(err: HttpErrorResponse): Response {
  * {@link rateLimitInterceptor} — opt into auto-retry by passing config.
  *
  * ```ts
- * import { hc } from '@sixthsummit/ship-api/client';
  * import { withRateLimit } from '@sixthsummit/ship-angular';
  *
- * export const api = hc<ShipApiClient>(env.apiBase, {
- *   init: { credentials: 'include' },
- *   fetch: withRateLimit(fetch, { autoRetry: true, maxRetries: 2 }),
- * });
+ * export const wrappedFetch = withRateLimit(fetch, { autoRetry: true, maxRetries: 2 });
  * ```
  *
  * Auto-retry uses `Retry-After` from the response (or `defaultBackoffMs`

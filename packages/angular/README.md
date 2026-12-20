@@ -40,8 +40,6 @@ response, protocol, and programmer failures remain exceptional.
 - `/upload`, `/download`, `/stream`, `/socket` — explicit transport capabilities
 - `/testing` — runner-independent conformance utilities
 - `/eslint` — framework semantic rules for consumer applications
-- `/hono-v4` — temporary compatibility for pinned Hono applications
-- `/legacy-rest` — temporary operation bridge for pinned URL-based REST applications
 
 The root entrypoint retains general Angular/auth/REST APIs for current consumers and
 third-party REST. New ShipAPI work should not use root Hono thunks or duplicate fetch
