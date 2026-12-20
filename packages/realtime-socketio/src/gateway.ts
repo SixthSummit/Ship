@@ -537,6 +537,12 @@ export function createRealtimeGateway<TCredential = unknown>(
 }
 
 function assertGatewayOptions(options: CreateRealtimeGatewayOptions<unknown>): void {
+  if (typeof options !== "object" || options === null) {
+    throw new RealtimeError(
+      "SHIP_REALTIME_BACKEND_INVALID",
+      "realtime gateway options must be an object",
+    );
+  }
   if (
     typeof options.auth !== "object" ||
     options.auth === null ||
@@ -548,11 +554,20 @@ function assertGatewayOptions(options: CreateRealtimeGatewayOptions<unknown>): v
       "realtime gateway auth must provide the application's credential adapter and actor resolver",
     );
   }
+  if (Array.isArray(options.channels)) {
+    if (options.channels.some((channel) => typeof channel !== "object" || channel === null)) {
+      throw new RealtimeError(
+        "SHIP_REALTIME_CHANNEL_INVALID",
+        "realtime gateway channels must be a compiled application or a channel list",
+      );
+    }
+    return;
+  }
   if (
-    !Array.isArray(options.channels) &&
-    (typeof options.channels !== "object" ||
-      options.channels === null ||
-      Reflect.get(options.channels, "kind") !== "ship.application")
+    typeof options.channels !== "object" ||
+    options.channels === null ||
+    Reflect.get(options.channels, "kind") !== "ship.application" ||
+    !Array.isArray(Reflect.get(options.channels, "modules"))
   ) {
     throw new RealtimeError(
       "SHIP_REALTIME_CHANNEL_INVALID",

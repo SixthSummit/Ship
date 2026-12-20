@@ -2,9 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpRequestError } from '../errors/HttpRequestError';
 import ApiClient from './ApiClient';
+import { firstValueFromWithAbort } from './first-value-with-abort';
 
 describe('ApiClient', () => {
   let api: ApiClient;
@@ -213,5 +215,14 @@ describe('ApiClient', () => {
 
     expect(req.cancelled).toBe(true);
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('unsubscribes and skips abort listeners when observable emits synchronously', async () => {
+    const controller = new AbortController();
+    const addListener = vi.spyOn(controller.signal, 'addEventListener');
+    const result = await firstValueFromWithAbort(of('sync-value'), controller.signal);
+
+    expect(result).toBe('sync-value');
+    expect(addListener).not.toHaveBeenCalled();
   });
 });

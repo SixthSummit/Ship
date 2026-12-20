@@ -223,8 +223,10 @@ function resolveMethod(rawMethod, operationName) {
  */
 function resolveHttpPath(rawPath, moduleId, operationName, method) {
   if (rawPath !== undefined) {
-    if (typeof rawPath !== "string" || !rawPath.startsWith("/") || /\s/u.test(rawPath)) {
-      throw new ScaffoldError("HTTP path must start with / and contain no whitespace");
+    if (typeof rawPath !== "string" || !/^\/[A-Za-z0-9._~:@!$&()*+,;=%/-]*$/u.test(rawPath)) {
+      throw new ScaffoldError(
+        "HTTP path must start with / and contain only URL path characters (no whitespace, quotes, backslashes, braces, query, or fragment)",
+      );
     }
     return rawPath;
   }
@@ -409,7 +411,7 @@ function renderOperationFile({
   lines.push(
     `export const ${operationExport} = defineOperation({`,
     `  id: "${operationId}",`,
-    `  transport: http.${method}("${httpPath}"),`,
+    `  transport: http.${method}(${JSON.stringify(httpPath)}),`,
     inputEntries.length > 0 ? `  input: { ${inputEntries.join(", ")} },` : "  input: {},",
     `  output: { ${successStatus}: outputSchema },`,
     `  successStatus: ${successStatus},`,
@@ -605,11 +607,12 @@ function renderOperationTestFile({
  * @param {{ importStatement: string, arrayKey: string, symbol: string }} edit
  */
 function wireIntoContainerFile(source, { importStatement, arrayKey, symbol }) {
-  const arrayPattern = new RegExp(`(\\b${arrayKey}:\\s*\\[)([\\s\\S]*?)(\\])`, "u");
-  const match = arrayPattern.exec(source);
-  if (!match) return null;
+  const range = findPropertyArrayRange(source, arrayKey);
+  if (!range) return null;
 
-  const existingBody = match[2];
+  const existingBody = source.slice(range.bodyStart, range.bodyEnd);
+  if (/\/\/|\/\*|[\[\]{}()]/u.test(existingBody)) return null;
+
   const existingItems = existingBody
     .split(",")
     .map((item) => item.trim())
@@ -622,22 +625,194 @@ function wireIntoContainerFile(source, { importStatement, arrayKey, symbol }) {
     singleLine.length + 2 <= 100
       ? singleLine
       : `${arrayKey}: [\n${existingItems.map((item) => `    ${item},`).join("\n")}\n  ]`;
-  const withSymbol = `${source.slice(0, match.index)}${formattedArray}${source.slice(match.index + match[0].length)}`;
+  const withSymbol = `${source.slice(0, range.start)}${formattedArray}${source.slice(range.end)}`;
 
   if (withSymbol.includes(importStatement)) return withSymbol;
 
-  const lines = withSymbol.split("\n");
-  let lastImportIndex = -1;
-  for (let index = 0; index < lines.length; index += 1) {
-    if (lines[index].startsWith("import ")) lastImportIndex = index;
-    else if (lastImportIndex !== -1 && lines[index].trim() !== "") break;
-  }
-  if (lastImportIndex === -1) return null;
+  const parsedImports = collectTopImports(withSymbol);
+  if (!parsedImports) return null;
 
-  const importBlock = lines.slice(0, lastImportIndex + 1).filter((line) => line.length > 0);
-  importBlock.push(importStatement);
+  const importBlock = [...parsedImports.statements, importStatement];
   importBlock.sort(compareImportStatements);
-  return [...importBlock, ...lines.slice(lastImportIndex + 1)].join("\n");
+  return `${parsedImports.prefix}${importBlock.join("\n")}${parsedImports.rest}`;
+}
+
+/**
+ * Locate a top-level or object-property `arrayKey: [...]` range while skipping
+ * strings and comments so brackets inside comments or literals cannot confuse it.
+ *
+ * @param {string} source
+ * @param {string} arrayKey
+ * @returns {{ start: number, bodyStart: number, bodyEnd: number, end: number } | null}
+ */
+function findPropertyArrayRange(source, arrayKey) {
+  let index = 0;
+  while (index < source.length) {
+    const skipped = skipStringOrComment(source, index);
+    if (skipped !== index) {
+      index = skipped;
+      continue;
+    }
+    if (
+      source.startsWith(arrayKey, index) &&
+      (index === 0 || !/[A-Za-z0-9_$]/u.test(source[index - 1])) &&
+      (index + arrayKey.length === source.length ||
+        !/[A-Za-z0-9_$]/u.test(source[index + arrayKey.length]))
+    ) {
+      let cursor = skipWhitespace(source, index + arrayKey.length);
+      if (source[cursor] !== ":") {
+        index += arrayKey.length;
+        continue;
+      }
+      cursor = skipWhitespace(source, cursor + 1);
+      if (source[cursor] !== "[") {
+        index += arrayKey.length;
+        continue;
+      }
+      const bodyStart = cursor + 1;
+      let scan = bodyStart;
+      let depth = 1;
+      while (scan < source.length && depth > 0) {
+        const nextScan = skipStringOrComment(source, scan);
+        if (nextScan !== scan) {
+          scan = nextScan;
+          continue;
+        }
+        const ch = source[scan];
+        if (ch === "[") depth += 1;
+        else if (ch === "]") {
+          depth -= 1;
+          if (depth === 0) {
+            return { start: index, bodyStart, bodyEnd: scan, end: scan + 1 };
+          }
+        }
+        scan += 1;
+      }
+      return null;
+    }
+    index += 1;
+  }
+  return null;
+}
+
+/**
+ * Collect contiguous top-of-file import statements (single- or multi-line),
+ * preserving leading comments/blank lines and leaving the rest untouched.
+ *
+ * @param {string} source
+ * @returns {{ prefix: string, statements: string[], rest: string } | null}
+ */
+function collectTopImports(source) {
+  let cursor = 0;
+  // Preserve leading whitespace and comments before the first import statement.
+  while (cursor < source.length) {
+    const nextWs = skipWhitespace(source, cursor);
+    if (nextWs !== cursor) {
+      cursor = nextWs;
+      continue;
+    }
+    if (source.startsWith("//", cursor) || source.startsWith("/*", cursor)) {
+      cursor = skipStringOrComment(source, cursor);
+      continue;
+    }
+    break;
+  }
+  const prefix = source.slice(0, cursor);
+  const statements = [];
+  let scan = cursor;
+
+  while (scan < source.length) {
+    const afterWs = skipWhitespace(source, scan);
+    if (!/^import(?:\s+|["'{*])/u.test(source.slice(afterWs))) {
+      break;
+    }
+    const stmtStart = afterWs;
+    let end = stmtStart;
+    let sawFrom = false;
+    let closed = false;
+    while (end < source.length) {
+      const ch = source[end];
+      if (ch === "'" || ch === '"' || ch === "`") {
+        end = skipStringOrComment(source, end);
+        if (sawFrom) {
+          const afterSpec = end;
+          let trail = afterSpec;
+          while (trail < source.length && (source[trail] === " " || source[trail] === "\t")) {
+            trail += 1;
+          }
+          if (source[trail] === ";") {
+            end = trail + 1;
+            closed = true;
+            break;
+          }
+          if (trail >= source.length || source[trail] === "\n" || source[trail] === "\r") {
+            end = afterSpec;
+            closed = true;
+            break;
+          }
+        }
+        continue;
+      }
+      if (source.startsWith("//", end) || source.startsWith("/*", end)) {
+        end = skipStringOrComment(source, end);
+        continue;
+      }
+      if (
+        source.startsWith("from", end) &&
+        (end === stmtStart || !/[A-Za-z0-9_$]/u.test(source[end - 1])) &&
+        (end + 4 === source.length || !/[A-Za-z0-9_$]/u.test(source[end + 4]))
+      ) {
+        sawFrom = true;
+        end += 4;
+        continue;
+      }
+      if (ch === ";") {
+        end += 1;
+        closed = true;
+        break;
+      }
+      end += 1;
+    }
+    if (!closed) return null;
+    statements.push(source.slice(stmtStart, end));
+    scan = end;
+  }
+
+  if (statements.length === 0) return null;
+  return { prefix, statements, rest: source.slice(scan) };
+}
+
+/** @param {string} source @param {number} index */
+function skipWhitespace(source, index) {
+  let cursor = index;
+  while (cursor < source.length && /\s/u.test(source[cursor])) cursor += 1;
+  return cursor;
+}
+
+/** @param {string} source @param {number} index */
+function skipStringOrComment(source, index) {
+  const ch = source[index];
+  if (ch === "/" && source[index + 1] === "/") {
+    const newline = source.indexOf("\n", index + 2);
+    return newline === -1 ? source.length : newline + 1;
+  }
+  if (ch === "/" && source[index + 1] === "*") {
+    const close = source.indexOf("*/", index + 2);
+    return close === -1 ? source.length : close + 2;
+  }
+  if (ch === "'" || ch === '"' || ch === "`") {
+    let cursor = index + 1;
+    while (cursor < source.length) {
+      if (source[cursor] === "\\") {
+        cursor += 2;
+        continue;
+      }
+      if (source[cursor] === ch) return cursor + 1;
+      cursor += 1;
+    }
+    return source.length;
+  }
+  return index;
 }
 
 /** @param {string} left @param {string} right */

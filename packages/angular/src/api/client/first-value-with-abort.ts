@@ -1,4 +1,4 @@
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, type Observable, type Subscription } from 'rxjs';
 
 function createAbortError(): DOMException {
   return new DOMException('Request aborted', 'AbortError');
@@ -13,20 +13,26 @@ export function firstValueFromWithAbort<T>(
   if (signal.aborted) return Promise.reject(createAbortError());
   return new Promise<T>((resolve, reject) => {
     let settled = false;
+    let subscription: Subscription | undefined;
+    const cancel = (): void => {
+      subscription?.unsubscribe();
+      subscription = undefined;
+    };
     const onAbort = (): void => {
       if (settled) return;
       settled = true;
-      subscription.unsubscribe();
+      cancel();
       reject(createAbortError());
     };
     const cleanup = (): void => {
       signal.removeEventListener('abort', onAbort);
     };
-    const subscription = source.subscribe({
+    subscription = source.subscribe({
       next: value => {
         if (settled) return;
         settled = true;
         cleanup();
+        cancel();
         resolve(value);
       },
       error: (err: unknown) => {
@@ -42,6 +48,10 @@ export function firstValueFromWithAbort<T>(
         reject(new Error('Observable completed without emitting a value'));
       },
     });
+    if (settled) {
+      cancel();
+      return;
+    }
     signal.addEventListener('abort', onAbort, { once: true });
     if (signal.aborted) onAbort();
   });

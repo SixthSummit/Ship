@@ -1209,4 +1209,199 @@ describe("checkContractCompatibility", () => {
     expect(codes).toContain("SHIP_COMPAT_ATTACHMENT_REMOVED");
     expect(codes).toContain("SHIP_COMPAT_ATTACHMENT_CHANGED");
   });
+
+  it("checks enum compatibility against constrained open primitives", () => {
+    const inputEnum = makeContract({
+      operations: [
+        baseOperation({
+          input: {
+            body: { vendor: "zod", jsonSchema: { enum: ["a", "b"] } },
+          },
+        }),
+      ],
+    });
+    const inputConstrained = makeContract({
+      operations: [
+        baseOperation({
+          input: {
+            body: { vendor: "zod", jsonSchema: { type: "string", minLength: 5 } },
+          },
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(inputEnum, inputConstrained).compatible).toBe(false);
+
+    const inputSatisfied = makeContract({
+      operations: [
+        baseOperation({
+          input: {
+            body: { vendor: "zod", jsonSchema: { type: "string", minLength: 1, maxLength: 3 } },
+          },
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(inputEnum, inputSatisfied).compatible).toBe(true);
+
+    const outputConstrained = makeContract({
+      operations: [
+        baseOperation({
+          success: [
+            {
+              status: 200,
+              vendor: "zod",
+              jsonSchema: { type: "string", minLength: 5 },
+            },
+          ],
+        }),
+      ],
+    });
+    const outputEnum = makeContract({
+      operations: [
+        baseOperation({
+          success: [{ status: 200, vendor: "zod", jsonSchema: { enum: ["a"] } }],
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(outputConstrained, outputEnum).compatible).toBe(false);
+
+    const numEnum = makeContract({
+      operations: [
+        baseOperation({
+          input: {
+            body: { vendor: "zod", jsonSchema: { enum: [2, 4] } },
+          },
+        }),
+      ],
+    });
+    const numOpenOk = makeContract({
+      operations: [
+        baseOperation({
+          input: {
+            body: {
+              vendor: "zod",
+              jsonSchema: { type: "number", minimum: 2, maximum: 4, multipleOf: 2 },
+            },
+          },
+        }),
+      ],
+    });
+    const numOpenBad = makeContract({
+      operations: [
+        baseOperation({
+          input: {
+            body: { vendor: "zod", jsonSchema: { type: "number", exclusiveMinimum: 2 } },
+          },
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(numEnum, numOpenOk).compatible).toBe(true);
+    expect(checkContractCompatibility(numEnum, numOpenBad).compatible).toBe(false);
+  });
+
+  it("checks output additionalProperties transitions and dropped response contentType", () => {
+    const recordOutput = makeContract({
+      operations: [
+        baseOperation({
+          success: [
+            {
+              status: 200,
+              vendor: "zod",
+              jsonSchema: {
+                type: "object",
+                properties: { id: { type: "string" } },
+                additionalProperties: { type: "string" },
+              },
+            },
+          ],
+        }),
+      ],
+    });
+    const unconstrainedOutput = makeContract({
+      operations: [
+        baseOperation({
+          success: [
+            {
+              status: 200,
+              vendor: "zod",
+              jsonSchema: {
+                type: "object",
+                properties: { id: { type: "string" } },
+              },
+            },
+          ],
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(recordOutput, unconstrainedOutput).compatible).toBe(false);
+
+    const closedOutputBad = makeContract({
+      operations: [
+        baseOperation({
+          success: [
+            {
+              status: 200,
+              vendor: "zod",
+              jsonSchema: {
+                type: "object",
+                properties: { id: { type: "string" }, count: { type: "number" } },
+                additionalProperties: false,
+              },
+            },
+          ],
+        }),
+      ],
+    });
+    expect(checkContractCompatibility(recordOutput, closedOutputBad).compatible).toBe(false);
+
+    const closedOutputGood = makeContract({
+      operations: [
+        baseOperation({
+          success: [
+            {
+              status: 200,
+              vendor: "zod",
+              jsonSchema: {
+                type: "object",
+                properties: { id: { type: "string" }, label: { type: "string" } },
+                additionalProperties: false,
+              },
+            },
+          ],
+        }),
+      ],
+    });
+    const closedReport = checkContractCompatibility(recordOutput, closedOutputGood);
+    expect(closedReport.compatible).toBe(true);
+    expect(closedReport.additive.map((c) => c.code)).toContain(
+      "SHIP_COMPAT_OUTPUT_SCHEMA_NARROWED",
+    );
+
+    const openToTyped = checkContractCompatibility(unconstrainedOutput, recordOutput);
+    expect(openToTyped.compatible).toBe(true);
+    expect(openToTyped.additive.map((c) => c.code)).toContain("SHIP_COMPAT_OUTPUT_SCHEMA_NARROWED");
+
+    const withMedia = makeContract({
+      operations: [
+        baseOperation({
+          transport: {
+            kind: "http",
+            metadata: { method: "GET", path: "/items", contentType: "application/json" },
+          },
+        }),
+      ],
+    });
+    const withoutMedia = makeContract({
+      operations: [
+        baseOperation({
+          transport: {
+            kind: "http",
+            metadata: { method: "GET", path: "/items" },
+          },
+        }),
+      ],
+    });
+    const mediaReport = checkContractCompatibility(withMedia, withoutMedia);
+    expect(mediaReport.compatible).toBe(false);
+    expect(mediaReport.breaking.map((c) => c.code)).toContain("SHIP_COMPAT_TRANSPORT_CHANGED");
+  });
 });

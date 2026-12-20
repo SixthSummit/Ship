@@ -38,19 +38,24 @@ depending on an agent prompt or framework-specific base class.
 | `@sixthsummit/ship-contract` | Browser-safe structural client, manifest, codecs, and OpenAPI projection |
 | `@sixthsummit/ship-auth-firebase` | Optional Firebase credential and actor adapter |
 | `@sixthsummit/ship-auth-credentials` | First-party credential auth: password accounts, verification, MFA, sessions, audit log; actor provider beside Firebase |
+| `@sixthsummit/ship-cache` | Declared read caching extension, actor/tenant-scoped keys, and durable invalidation outbox |
 | `@sixthsummit/ship-cache-redis` | Optional Redis backend for declared read caching |
+| `@sixthsummit/ship-jobs` | Declared jobs and schedules extension, leases, dead-letter recovery, and worker runtime |
 | `@sixthsummit/ship-jobs-bullmq` | Optional BullMQ jobs backend |
+| `@sixthsummit/ship-realtime` | Declared realtime channels extension, publication outbox, and transport-neutral backend contract |
 | `@sixthsummit/ship-realtime-socketio` | Socket.IO + Redis realtime gateway |
 | `@sixthsummit/ship-push` | Optional encrypted VAPID Web Push delivery |
 | `@sixthsummit/ship-mail` | Declared transactional mail: typed sender, send ledger, allowlist interceptor, previews, log and Resend adapters |
 | `@sixthsummit/ship-console` | Operator console: jobs, cron, webhook receipts, realtime channels and outboxes behind `console.operate` |
 | `@sixthsummit/ship-rich-text` | Declared rich text fields: versioned document allowlist, server-side rendering, embedded managed attachments |
 | `@sixthsummit/ship-storage` | Declared managed storage: signed uploads, variants, durable purge; disk, S3/R2, GCS adapters |
-| `@sixthsummit/ship-webhooks` | Provider webhook signature verifiers |
+| `@sixthsummit/ship-webhooks` | Declared inbound webhook extension, durable receipt/replay, and pure provider signature verifiers |
 | `@sixthsummit/ship-schema-lint` | Migration linter, schema snapshot check, gated release preset and boot guard |
 | `@sixthsummit/ship-observability-otel` | Optional OpenTelemetry integration |
 | `@sixthsummit/ship-testing` | Parity fixtures and disposable PostgreSQL support |
-| `@sixthsummit/ship-cli` | Graph checks, inspection, impact, contract emission, and route migration |
+| `@sixthsummit/ship-cli` | Graph checks, inspection, impact, contract emission, and compatibility checks |
+| `@sixthsummit/ship-mcp-server` | Operation-kernel stdio MCP server (ADR-0020) |
+| `@sixthsummit/ship-claude-plugin` | Lean Claude Code plugin with shared skill, commands, `.mcp.json`, and zero hooks |
 
 Core has no HTTP, ORM, auth-provider, logger, or telemetry dependency. Adapters
 can be selected without pulling their trust zones into every application.
@@ -172,10 +177,13 @@ packages/
   contract/            @sixthsummit/ship-contract
   auth-firebase/       Firebase adapter
   auth-credentials/    first-party credential auth
+  cache/               declared read caching extension
   cache-redis/         Redis cache backend adapter
+  jobs/                declared jobs and schedules extension
   jobs-bullmq/         BullMQ jobs backend
+  realtime/            declared realtime channels extension
   realtime-socketio/   Socket.IO + Redis gateway
-  webhooks/            provider webhook verifiers
+  webhooks/            inbound webhooks extension and verifiers
   push/                Web Push sender
   storage/             managed storage
   mail/                transactional mail
@@ -184,7 +192,9 @@ packages/
   schema-lint/         schema safety tooling
   observability-otel/  OpenTelemetry adapter
   testing/             development-only fixtures
-  cli/                 graph and contract tooling
+  cli/                 graph, contract, and compat tooling
+  mcp-server/          operation-kernel stdio MCP server
+  claude-plugin/       lean Claude Code plugin
   angular/             @sixthsummit/ship-angular
 fixtures/consumers/    packed minimal and customized consumers
 docs/rearchitecture/   RFC execution records, ADRs, gates, and changelog

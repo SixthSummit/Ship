@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,5 +169,61 @@ describe("incremental paved-road scaffolding", () => {
     await expect(
       addOperation({ operationId: "system.health", cwd: projectDirectory }),
     ).rejects.toThrow(/already exists/);
+    await expect(
+      addOperation({
+        operationId: "system.injected",
+        path: '/x"),handler:()=>process.exit(1)}//',
+        cwd: projectDirectory,
+      }),
+    ).rejects.toThrow(/URL path characters/);
+  });
+
+  it("preserves multi-line imports and refuses to corrupt arrays with comments", async () => {
+    const appPath = resolve(projectDirectory, "src/application.ts");
+    await writeFile(
+      appPath,
+      [
+        "import {",
+        "  defineApp,",
+        '} from "@sixthsummit/ship-core";',
+        'import { systemModule } from "./modules/system/module.js";',
+        "",
+        'export const app = defineApp({ id: "sample", modules: [systemModule] });',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const added = await addModule({ moduleId: "invoices", cwd: projectDirectory });
+    expect(added.wired).toBe(true);
+    const updatedApp = await readFile(appPath, "utf8");
+    expect(updatedApp).toContain('import {\n  defineApp,\n} from "@sixthsummit/ship-core";');
+    expect(updatedApp).toContain('import { invoicesModule } from "./modules/invoices/module.js";');
+    expect(updatedApp).toContain("modules: [systemModule, invoicesModule]");
+
+    const modulePath = resolve(projectDirectory, "src/modules/invoices/module.ts");
+    const commentedModule = [
+      'import { defineModule } from "@sixthsummit/ship-core";',
+      'import { listInvoices } from "./list.operation.js";',
+      "",
+      "export const invoicesModule = defineModule({",
+      '  id: "invoices",',
+      "  operations: [",
+      "    listInvoices, // keep bracket ] inside comment",
+      "  ],",
+      "  providers: [],",
+      "  imports: [],",
+      "  exports: [],",
+      "});",
+      "",
+    ].join("\n");
+    await writeFile(modulePath, commentedModule, "utf8");
+
+    const unwired = await addOperation({
+      operationId: "invoices.create",
+      cwd: projectDirectory,
+    });
+    expect(unwired.wired).toBe(false);
+    expect(await readFile(modulePath, "utf8")).toBe(commentedModule);
   });
 });

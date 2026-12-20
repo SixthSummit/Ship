@@ -119,14 +119,34 @@ export function createShipRedisStack<TClient extends ShipRedisClient>(
     return client;
   };
 
-  const failFast = instantiate(SHIP_REDIS_FAIL_FAST_OPTIONS, "failFast");
-  const retryForever = instantiate(SHIP_REDIS_RETRY_FOREVER_OPTIONS, "retryForever");
-  const worker = options.bullmq
-    ? instantiate(SHIP_REDIS_RETRY_FOREVER_OPTIONS, "bullmqWorker")
-    : undefined;
-  const subscriber = options.realtime
-    ? instantiate(SHIP_REDIS_RETRY_FOREVER_OPTIONS, "realtimeSubscriber")
-    : undefined;
+  const createdClients: TClient[] = [];
+  let failFast: TClient;
+  let retryForever: TClient;
+  let worker: TClient | undefined;
+  let subscriber: TClient | undefined;
+  try {
+    failFast = instantiate(SHIP_REDIS_FAIL_FAST_OPTIONS, "failFast");
+    createdClients.push(failFast);
+    retryForever = instantiate(SHIP_REDIS_RETRY_FOREVER_OPTIONS, "retryForever");
+    createdClients.push(retryForever);
+    if (options.bullmq) {
+      worker = instantiate(SHIP_REDIS_RETRY_FOREVER_OPTIONS, "bullmqWorker");
+      createdClients.push(worker);
+    }
+    if (options.realtime) {
+      subscriber = instantiate(SHIP_REDIS_RETRY_FOREVER_OPTIONS, "realtimeSubscriber");
+      createdClients.push(subscriber);
+    }
+  } catch (error) {
+    for (const client of createdClients.reverse()) {
+      try {
+        client.disconnect?.();
+      } catch {
+        // Best-effort cleanup while rethrowing the original construction error.
+      }
+    }
+    throw error;
+  }
 
   const cache = options.cache
     ? createRedisCacheBackend({
@@ -190,7 +210,11 @@ export function createShipRedisStack<TClient extends ShipRedisClient>(
 
 async function closeClientSafely(client: ShipRedisClient, timeoutMs: number): Promise<void> {
   if (typeof client.quit !== "function") {
-    client.disconnect?.();
+    try {
+      client.disconnect?.();
+    } catch {
+      // Best-effort cleanup; do not abort closing remaining clients.
+    }
     return;
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -202,7 +226,11 @@ async function closeClientSafely(client: ShipRedisClient, timeoutMs: number): Pr
       }),
     ]);
   } catch {
-    client.disconnect?.();
+    try {
+      client.disconnect?.();
+    } catch {
+      // Best-effort cleanup; do not abort closing remaining clients.
+    }
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
