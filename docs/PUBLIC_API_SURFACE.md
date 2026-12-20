@@ -12,6 +12,7 @@ See [ADR-0012](./rearchitecture/decisions/0012-v4-replacement-and-release-bounda
 | --- | --- | --- |
 | Documented exports from `@sixthsummit/ship-core`, `@sixthsummit/ship-hono`, `@sixthsummit/ship-drizzle`, and `@sixthsummit/ship-contract` | Target contract | SemVer-locked after each package reaches stable 1.0 |
 | Documented exports from `@sixthsummit/ship-auth-firebase` and `@sixthsummit/ship-observability-otel` | Adapter contract | SemVer-locked after each package reaches stable 1.0 |
+| Documented exports from `@sixthsummit/ship-auth-credentials`, `@sixthsummit/ship-rich-text`, and `@sixthsummit/ship-console` | Opt-in extension (`0.x`) | Independent `0.x` releases; see [ADR-0029](./rearchitecture/decisions/0029-auth-strategy-and-package-graduation-tiers.md) for the two-consumer graduation rule and maintenance/wrap/archive dispositions |
 | Documented exports from `@sixthsummit/ship-testing` and `@sixthsummit/ship-cli` | Tooling contract | SemVer-locked after each package reaches stable 1.0 |
 | Documented exports from `@sixthsummit/ship-realtime-socketio` | Adapter contract (alpha) | `0.1.0-alpha.0`; the kernel `RealtimeBackend` contract and the wire protocol in `docs/v4/realtime.md` are the compatibility surface, SemVer-locked after stable 1.0 |
 | Unexported files and package internals | Internal | No compatibility promise |
@@ -193,4 +194,6 @@ Declared jobs/schedules use the kernel contract (ADR 0015) with Drizzle or
 BullMQ backends. Webhook operations and provider verifiers follow ADR 0018.
 Declared read caching uses the actor/tenant-aware kernel contract and optional
 Redis backend (ADR 0019). These are independently packaged capabilities; their
-export maps and package changelogs define the versioned surface.
+export maps and package changelogs define the versioned surface. See
+[ADR-0029](./rearchitecture/decisions/0029-auth-strategy-and-package-graduation-tiers.md)
+for proposed core (`1.0+`) vs. opt-in (`0.x`, two-consumer rule) graduation tiers.
