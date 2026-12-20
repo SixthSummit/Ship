@@ -37,6 +37,7 @@ describe("focused Ship CLI", () => {
       "inspect",
       "affected",
       "contract",
+      "compat",
       "migrate-routes",
     ]);
     expect(program.version()).toBe("9.8.7");

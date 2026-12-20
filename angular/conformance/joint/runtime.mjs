@@ -27,9 +27,10 @@ import {
   clientContract,
   contractMetadata,
 } from '@sixthsummit/ship-api-conformance-contract';
-import { startFixture } from '@sixthsummit/ship-api-conformance-server';
+import { startAdditiveV2Fixture, startFixture } from '@sixthsummit/ship-api-conformance-server';
 
 const fixture = await startFixture();
+const v2Fixture = await startAdditiveV2Fixture();
 const policies = Object.fromEntries(
   clientContract.operations.map(o => [
     o.id,
@@ -259,6 +260,71 @@ try {
     assert.equal(capture.cookie, `session=${user}`);
     assert.equal(capture['accept-language'], user);
   }
+  const v2Client = create({ apiBaseUrl: v2Fixture.origin });
+  const v2Read = await v2Client.call('accounts.get', { params: { accountId: 'v2-first' } });
+  assert.equal(v2Read.ok, true);
+  assert.equal(v2Read.status, 200);
+  assert.equal(v2Read.data.id, 'v2-first');
+  assert.equal(v2Read.data.ownerId, null);
+  assert.equal(v2Read.headers.requestId, 'joint-request-v2');
+  const v2Missing = await v2Client.call('accounts.get', { params: { accountId: 'missing' } });
+  assert.equal(v2Missing.ok, false);
+  assert.equal(v2Missing.status, 404);
+  assert.equal(v2Missing.error.code, 'ACCOUNT_NOT_FOUND');
+  assert.equal(v2Missing.error.details.extension, 'preserved');
+  const v2Form = createOperationForm(accountFormBinding);
+  v2Form.form.controls.name.setValue('Ada');
+  const v2Made = await v2Client.call('accounts.create', { body: v2Form.body() });
+  assert.equal(v2Made.ok, true);
+  assert.equal(v2Made.status, 201);
+  assert.equal(v2Made.data.name, 'Ada');
+  v2Form.destroy();
+  const v2Invalid = await v2Client.call('accounts.create', { body: { name: '' } });
+  assert.equal(v2Invalid.ok, false);
+  assert.equal(v2Invalid.error.code, 'VALIDATION_ERROR');
+  const v2Deleted = await v2Client.call('accounts.delete', { params: { accountId: 'v2-first' } });
+  assert.equal(v2Deleted.ok, true);
+  assert.equal(v2Deleted.status, 204);
+  assert.equal(v2Deleted.data, undefined);
+  const v2Status = await v2Client.call('public.status', { query: {} });
+  assert.equal(v2Status.ok, true);
+  assert.equal(v2Status.data.ready, true);
+  const v2SessionClient = createPolicyClient(
+    createShipApiClientExecutor(clientContract, ({ credentials }) =>
+      createFixtureClient({
+        baseUrl: v2Fixture.origin,
+        headers: { cookie: 'sid=node-v2-fixture' },
+        credentials,
+      })
+    ),
+    {
+      policies: {
+        ...policies,
+        'session.me': {
+          ...policies['accounts.get'],
+          authentication: 'required',
+          refreshAuthentication: true,
+        },
+        'session.refresh': { ...policies['accounts.create'], authentication: 'optional' },
+        'session.sign-out': { ...policies['accounts.create'], authentication: 'optional' },
+      },
+      credentials: { kind: 'cookie', refresh: request => v2Auth.credential.refresh(request) },
+    }
+  );
+  const v2Auth = new OperationSessionAuthAdapter({
+    client: v2SessionClient,
+    operations: {
+      me: { operation: 'session.me', input: () => ({ headers: {} }) },
+      refresh: { operation: 'session.refresh', input: () => ({ headers: {} }) },
+      signOut: { operation: 'session.sign-out', input: () => ({ headers: {} }) },
+    },
+    mapUser: value => ({ uid: value.id, email: value.email }),
+  });
+  await v2Auth.initialize();
+  assert.equal(v2Auth.state().status, 'authenticated');
+  await v2Auth.signOut();
+  assert.equal(v2Auth.state().status, 'unauthenticated');
+  v2Auth.destroy();
   console.log(
     JSON.stringify({
       fixtureProtocolVersion: 1,
@@ -270,9 +336,11 @@ try {
         overlappingSsrDocuments: true,
         sessionRefreshReplay: true,
         cancellation: true,
+        mixedVersionAdditive: true,
       },
     })
   );
 } finally {
   await fixture.close();
+  await v2Fixture.close();
 }

@@ -1,4 +1,5 @@
 export { addModule, addOperation } from "./add.js";
+export { checkContractCompat } from "./compat.js";
 export { generateContractArtifacts } from "./contract.js";
 export {
   createOperationProject,

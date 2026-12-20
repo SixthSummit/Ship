@@ -502,6 +502,17 @@ function renderSuccess(result, format) {
       `openapi: ${result.openapi}`,
     ].join("\n");
   }
+  if (result.command === "compat") {
+    const lines = [
+      `OK ${result.baselineAppId} -> ${result.candidateAppId}`,
+      `${result.summary.operationsChecked} checked · ${result.summary.operationsAdded} added · ${result.summary.additive} additive changes · 0 breaking`,
+    ];
+    for (const change of result.additive) {
+      const subject = change.operationId ?? change.channelId ?? change.attachmentId ?? change.path;
+      lines.push(`ADD ${change.code}${subject ? ` [${subject}]` : ""}: ${change.message}`);
+    }
+    return lines.join("\n");
+  }
   if (result.command === "migrate-routes") {
     return [
       `OK ${result.appId} ${result.catalogRevision}`,

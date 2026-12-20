@@ -193,12 +193,22 @@ Server validation remains authoritative; JSON Schema is the portable projection 
 ## Package boundaries
 
 - `@sixthsummit/ship-contract` is the browser/edge-safe client runtime and structural types.
+- `@sixthsummit/ship-contract/compatibility` is the pure, zero-dependency compatibility checker (`checkContractCompatibility`) for staggered deployments.
 - `@sixthsummit/ship-contract/application` is the backend-only `ApplicationContractOf<TApp>` convenience type.
 - `@sixthsummit/ship-contract/project` projects the deterministic manifest and uses Node hashing.
 - `@sixthsummit/ship-contract/openapi` projects OpenAPI at build time.
 - `@sixthsummit/ship-contract/schema` supplies server-side schema metadata and Zod projection.
 
 Do not import projector subpaths into browser code. The edge and packed-consumer gates enforce this boundary.
+
+## Staggered deployments & contract compatibility
+
+During staggered deployments, older compiled frontend bundles call a newer API server. `@sixthsummit/ship-contract/compatibility` compares a baseline `ClientContract` against a candidate `ClientContract` and classifies every difference deterministically as either `additive` or `breaking`:
+
+- **Safe additive changes:** adding new operations, adding optional input fields or optional `query`/`headers` locations, relaxing input constraints/types (`integer -> number`, extra enum values), adding response fields (even when Zod 4 emits `additionalProperties: false` on output objects), narrowing output types/enums, removing obsolete declared errors, adding failure headers, relaxing access policies, and widening attachment/request limits.
+- **Breaking changes:** removing operations, changing HTTP method/path/response mode/query parsing, adding required input fields or required input locations, narrowing input types/enums/constraints, removing output fields (required or optional), changing required outputs to optional, adding undeclared success statuses or declared error codes (which `createHttpOperationClient` rejects with `SHIP_CLIENT_RESPONSE_INVALID`), removing declared failure headers, tightening access policies, and switching unary vs. stream response modes.
+
+Legacy `fingerprint` and operation `transaction` metadata are ignored so contracts emitted before `@sixthsummit/ship-contract` 1.6 compare cleanly. Run `checkContractCompatibility(baseline, candidate)` programmatically or run `ship-api compat --baseline <old-contract.json>` in CI to fail pull requests loudly (exit code `1`) on breaking contract drift.
 
 ## Cross-framework ownership
 
