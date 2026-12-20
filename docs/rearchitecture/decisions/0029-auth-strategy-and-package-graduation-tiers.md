@@ -31,7 +31,7 @@ Packages in the Ship monorepo belong to one of two tiers:
 - **Core / Stable Tier (`1.0+`, v5 `2.0.0`):** `@sixthsummit/ship-core`, `@sixthsummit/ship-hono`, `@sixthsummit/ship-drizzle`, `@sixthsummit/ship-contract`, `@sixthsummit/ship-auth-firebase`, `@sixthsummit/ship-observability-otel`, `@sixthsummit/ship-testing`, `@sixthsummit/ship-cli`, and (once shipped and validated) `@sixthsummit/ship-auth-clerk`. Core packages carry full SemVer guarantees and gate major Ship releases.
 - **Opt-In Extension Tier (`0.x`):** Capabilities that do not yet satisfy the **two-consumer graduation rule** — two independent production consumers running the package through exact-pin upgrades and reporting operational feedback — remain on `0.x`. Opt-in packages are released independently on demand, accept breaking changes on minor bumps (`0.x` → `0.(x+1)`), and never block a core release.
 
-> **Release reconciliation note:** Pending Changesets introduced during the v5 battery extraction mark several `0.x` packages as `major` (which Changesets promotes to `1.0.0`). Before cutting the v5 stable release, those changesets should be reconciled against this tiering policy so single-consumer opt-in packages do not prematurely enter `1.0.0`.
+> **Release reconciliation note:** The pending v5 Changesets have been reconciled with this tiering policy: the nine existing `0.x` opt-in/extracted packages use `minor` bumps (staying on `0.x`), the five newly created or renamed unpublished packages start at `0.0.0` and release at `0.1.0`, and all eight existing `1.x` core packages bump to `2.0.0` (with `@sixthsummit/ship-angular` at `6.0.0`).
 
 ### 2. Keep / wrap / archive audit
 
